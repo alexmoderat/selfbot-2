@@ -1,5 +1,6 @@
 import { AlternateMessageModifier, ChatClient, SlowModeRateLimiter, type PrivmsgMessage, type UsernoticeMessage } from "@kararty/dank-twitch-irc";
 
+import { getConfig } from "../config.ts";
 import { getUserToken } from "../platforms/twitch-utils.ts";
 import type { ChatMessageEvent, ChatNotificationEvent, TwitchBadge } from "../platforms/twitch-utils.ts";
 
@@ -93,6 +94,8 @@ class IrcReader {
 			username: nick.toLowerCase(),
 			password: `oauth:${token}`,
 			rateLimits: "verifiedBot",
+			// Mehrere IRC-Verbindungen statt einer grossen: fookstee/drapsnatt liegen bei etwa 24-27 Channels je Verbindung
+			maxChannelCountPerConnection: getConfig().values.irc.maxChannelsPerConnection,
 			ignoreUnhandledPromiseRejections: true
 		});
 		client.use(new AlternateMessageModifier(client));
@@ -145,7 +148,7 @@ class IrcReader {
 	}
 
 	status () {
-		return { connected: Boolean(this.#client?.ready), wanted: this.#client?.wantedChannels.size ?? 0, joined: this.#client?.joinedChannels.size ?? 0 };
+		return { connected: Boolean(this.#client?.ready), connections: this.#client?.connections.length ?? 0, wanted: this.#client?.wantedChannels.size ?? 0, joined: this.#client?.joinedChannels.size ?? 0 };
 	}
 
 	stop () {

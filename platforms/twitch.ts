@@ -66,6 +66,8 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 
 		pubsub.init(this);
 		pubsub.subscribeSelf();
+		// notify live / titlenotify: beobachtete Streamer (auch nicht gejointe) - crons/notify-resync holt Neue nach
+		void sb.modules.notifications.subscribeAll().catch((e: unknown) => console.warn("[twitch] Notify-Abos fehlgeschlagen", e));
 		for (const channel of Channel.getJoinableForPlatform(this)) {
 			this.#attach(channel);
 		}

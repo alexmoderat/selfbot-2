@@ -1,3 +1,5 @@
+import { ircReader } from "../../singletons/irc-reader.ts";
+import { pubsub } from "../../singletons/pubsub.ts";
 import { execSync } from "node:child_process";
 import { uptime as systemUptime } from "node:os";
 
@@ -72,6 +74,7 @@ export default declare({
 			(latency !== null) ? `twitch latency: ${latency}ms` : null,
 			`memory: ${memory}MiB`,
 			`channels: ${channels}`,
+			`irc: ${ircReader.status().connections} · ps: ${pubsub.status().connections}`,
 			`commit: ${getCommit()}`,
 			`node: ${process.version}`
 		].filter(Boolean);

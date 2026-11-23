@@ -10,10 +10,12 @@ import BancheckCommand from "./bancheck/index.ts";
 import BanphrasesCommand from "./banphrases/index.ts";
 import BansleaderboardCommand from "./bansleaderboard/index.ts";
 import BanstatsCommand from "./banstats/index.ts";
+import BotcommandsCommand from "./botcommands/index.ts";
 import BotwebsiteCommand from "./botwebsite/index.ts";
 import BpstatsCommand from "./bpstats/index.ts";
 import ChattersCommand from "./chatters/index.ts";
 import CheckhoursstreamedcategoryCommand from "./checkhoursstreamedcategory/index.ts";
+import ChecksuspendedCommand from "./checksuspended/index.ts";
 import CoinflipCommand from "./coinflip/index.ts";
 import CountlineCommand from "./countline/index.ts";
 import CountlinechannelCommand from "./countlinechannel/index.ts";
@@ -29,11 +31,13 @@ import FollowageCommand from "./followage/index.ts";
 import FollowersCommand from "./followers/index.ts";
 import FollowprotectionCommand from "./followprotection/index.ts";
 import GetprofilepictureCommand from "./getprofilepicture/index.ts";
+import HelpCommand from "./help/index.ts";
 import HoursstreamedCommand from "./hoursstreamed/index.ts";
 import HoursstreamedcategoriesCommand from "./hoursstreamedcategories/index.ts";
 import HowCommand from "./how/index.ts";
 import HowmanystreamCommand from "./howmanystream/index.ts";
 import IsbannedCommand from "./isbanned/index.ts";
+import JoinCommand from "./join/index.ts";
 import LangmodCommand from "./langmod/index.ts";
 import LastclipsCommand from "./lastclips/index.ts";
 import LastlineCommand from "./lastline/index.ts";
@@ -47,6 +51,7 @@ import McCommand from "./mc/index.ts";
 import ModcountCommand from "./modcount/index.ts";
 import ModerationCommand from "./moderation/index.ts";
 import ModsCommand from "./mods/index.ts";
+import NotifyCommand from "./notify/index.ts";
 import OptoutCommand from "./optout/index.ts";
 import PermissionsCommand from "./permissions/index.ts";
 import PickCommand from "./pick/index.ts";
@@ -77,6 +82,7 @@ import TimeCommand from "./time/index.ts";
 import TimelistCommand from "./timelist/index.ts";
 import TimerCommand from "./timer/index.ts";
 import TitleCommand from "./title/index.ts";
+import TitlenotifyCommand from "./titlenotify/index.ts";
 import TranslateCommand from "./translate/index.ts";
 import UserCommand from "./user/index.ts";
 import UsertimezonesetCommand from "./usertimezoneset/index.ts";
@@ -98,10 +104,12 @@ export const commandDefinitions: CommandDefinition[] = [
 	BanphrasesCommand,
 	BansleaderboardCommand,
 	BanstatsCommand,
+	BotcommandsCommand,
 	BotwebsiteCommand,
 	BpstatsCommand,
 	ChattersCommand,
 	CheckhoursstreamedcategoryCommand,
+	ChecksuspendedCommand,
 	CoinflipCommand,
 	CountlineCommand,
 	CountlinechannelCommand,
@@ -117,11 +125,13 @@ export const commandDefinitions: CommandDefinition[] = [
 	FollowersCommand,
 	FollowprotectionCommand,
 	GetprofilepictureCommand,
+	HelpCommand,
 	HoursstreamedCommand,
 	HoursstreamedcategoriesCommand,
 	HowCommand,
 	HowmanystreamCommand,
 	IsbannedCommand,
+	JoinCommand,
 	LangmodCommand,
 	LastclipsCommand,
 	LastlineCommand,
@@ -135,6 +145,7 @@ export const commandDefinitions: CommandDefinition[] = [
 	ModcountCommand,
 	ModerationCommand,
 	ModsCommand,
+	NotifyCommand,
 	OptoutCommand,
 	PermissionsCommand,
 	PickCommand,
@@ -165,6 +176,7 @@ export const commandDefinitions: CommandDefinition[] = [
 	TimelistCommand,
 	TimerCommand,
 	TitleCommand,
+	TitlenotifyCommand,
 	TranslateCommand,
 	UserCommand,
 	UsertimezonesetCommand,

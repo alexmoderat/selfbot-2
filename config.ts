@@ -64,6 +64,8 @@ const configSchema = z.object({
 		maxOutgoingScheduledReminders: z.int().positive(),
 		// Moderation (Sekunden): wie lange ein Treffer als Wiederholung zaehlt, laengster Timeout (Twitch: 14 Tage),
 		// wie lange letzte Nachrichten eines Users im Speicher bleiben
+		// IRC: Channels je Verbindung (Standard 25; die Bibliothek legt bei Bedarf weitere Verbindungen an)
+		irc: z.object({ maxChannelsPerConnection: z.int().positive() }).default({ maxChannelsPerConnection: 25 }),
 		// Timer: kleinstes erlaubtes Intervall in Sekunden (Standard 300 = 5 min; fuer Tests z. B. 1 setzen)
 		timers: z.object({ minIntervalSeconds: z.int().positive() }).default({ minIntervalSeconds: 300 }),
 		moderation: z.object({

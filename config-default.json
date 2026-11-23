@@ -26,6 +26,9 @@
 		},
 		"timers": {
 			"minIntervalSeconds": 300
+		},
+		"irc": {
+			"maxChannelsPerConnection": 25
 		}
 	},
 	"api": {

@@ -3,6 +3,7 @@ import type { ChatModuleDefinition } from "../classes/chat-module.ts";
 import AsciiArtFilterModule from "./ascii-art-filter/index.ts";
 import AutomodQueueModule from "./automod-queue/index.ts";
 import BanphraseFilterModule from "./banphrase-filter/index.ts";
+import ChannelSuspensionModule from "./channel-suspension/index.ts";
 import DiscordScammerBotModule from "./discord-scammer-bot/index.ts";
 import DuplicateSpamModule from "./duplicate-spam/index.ts";
 import FirstMessageBotModule from "./first-message-bot/index.ts";
@@ -12,6 +13,7 @@ import LiveDetectionModule from "./live-detection/index.ts";
 import LowTrustModule from "./low-trust/index.ts";
 import ModActionsLogModule from "./mod-actions-log/index.ts";
 import NewAccountGuardModule from "./new-account-guard/index.ts";
+import NotificationsModule from "./notifications/index.ts";
 import PeakViewersModule from "./peak-viewers/index.ts";
 import RaidNotifierModule from "./raid-notifier/index.ts";
 import RaidProtectionModule from "./raid-protection/index.ts";
@@ -27,6 +29,7 @@ export const chatModuleDefinitions: ChatModuleDefinition[] = [
 	AsciiArtFilterModule,
 	AutomodQueueModule,
 	BanphraseFilterModule,
+	ChannelSuspensionModule,
 	DiscordScammerBotModule,
 	DuplicateSpamModule,
 	FirstMessageBotModule,
@@ -36,6 +39,7 @@ export const chatModuleDefinitions: ChatModuleDefinition[] = [
 	LowTrustModule,
 	ModActionsLogModule,
 	NewAccountGuardModule,
+	NotificationsModule,
 	PeakViewersModule,
 	RaidNotifierModule,
 	RaidProtectionModule,
