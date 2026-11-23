@@ -102,6 +102,11 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 		}
 	}
 
+	/** Zustand der EventSub-WebSocket-Verbindung fuer Follows (fuer /health) */
+	followStatus () {
+		return this.#follows.status();
+	}
+
 	/** channel.follow nur fuer Channels mit Follow-Schutz oder Follow-Ansage (braucht Moderator-Rechte des Bots) */
 	async subscribeFollows (channel: Channel) {
 		if (!channel.Specific_ID) {

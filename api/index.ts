@@ -9,7 +9,7 @@ type Handler = (url: URL) => ApiResult | Promise<ApiResult>;
 const routes: Record<string, Handler> = {
 	"/health": () => ({
 		statusCode: 200,
-		data: { status: "ok", uptime: process.uptime(), irc: ircReader.status(), pubsub: pubsub.status() }
+		data: { status: "ok", uptime: process.uptime(), irc: ircReader.status(), pubsub: pubsub.status(), follows: (sb.Platform.get("twitch") as { followStatus?: () => unknown; } | null)?.followStatus?.() ?? null }
 	}),
 	"/command/list": () => ({
 		statusCode: 200,
