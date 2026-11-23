@@ -31,6 +31,8 @@ const DEFINITIONS = [
 	"selfbot2_data/tables/Raid_Subscriber",
 	"selfbot2_data/tables/Message_Meta_User_Alias",
 	"selfbot2_data/tables/Channel_Timer",
+	"selfbot2_data/tables/Stream_Hash_Log",
+	"selfbot2_data/tables/Fake_Live_Watch",
 	"selfbot2_data/tables/Suggestion",
 	"selfbot2_data/tables/Notify_Live",
 	"selfbot2_data/tables/Notify_Ban",

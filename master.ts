@@ -26,6 +26,7 @@ import { chatLogger } from "./singletons/chat-logger.ts";
 import * as notifications from "./singletons/notifications.ts";
 import * as channelManager from "./singletons/channel-manager.ts";
 import * as channelSuspension from "./singletons/channel-suspension.ts";
+import * as fakeLive from "./singletons/fake-live.ts";
 
 type ModuleListConfig = {
 	disableAll: boolean;
@@ -43,7 +44,7 @@ interface GlobalSb {
 	Crons: CronWrapper[];
 	Filter: typeof Filter;
 	/** Zustand der Module fuer den debug-Command, z. B. "sb js sb.modules.moderation" */
-	modules: { moderation: ModerationModule; customCommands: typeof customCommands; triggerCommands: typeof triggerCommands; channelStats: typeof channelStats; streamTracking: typeof streamTracking; chatLogger: typeof chatLogger; notifications: typeof notifications; channelManager: typeof channelManager; channelSuspension: typeof channelSuspension; };
+	modules: { moderation: ModerationModule; customCommands: typeof customCommands; triggerCommands: typeof triggerCommands; channelStats: typeof channelStats; streamTracking: typeof streamTracking; chatLogger: typeof chatLogger; notifications: typeof notifications; channelManager: typeof channelManager; channelSuspension: typeof channelSuspension; fakeLive: typeof fakeLive; };
 	Platform: typeof Platform;
 	Reminder: typeof Reminder;
 	User: typeof User;
@@ -140,7 +141,8 @@ globalThis.sb = {
 		chatLogger,
 		notifications,
 		channelManager,
-		channelSuspension
+		channelSuspension,
+		fakeLive
 	},
 	Platform,
 	Reminder,
