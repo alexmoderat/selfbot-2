@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Command } from "../classes/command.ts";
 import type { Channel } from "../classes/channel.ts";
+import { resolveVariables } from "../utils/variables.ts";
 
 // Custom Commands pro Channel (Tabelle Custom_Command), aus sb-v2s singletons/custom-commands.ts. Ein Eintrag wird
 // zu einem echten Command-Objekt und laeuft durch dieselbe Maschine wie eingebaute (Rechte, Cooldown, Filter).
@@ -80,7 +81,7 @@ export const resolve = async (channel: Channel, invocation: string): Promise<Com
 		Flags: (row.Mod_Only) ? ["mod"] : [],
 		Params: [],
 		Whitelist_Response: null,
-		Code: async function customCommand (context) {
+		Code: async function customCommand (context, ...args) {
 			// In sb-v2s Vorgaenger gespeichert und angezeigt, aber nie geprueft - hier durchgesetzt
 			if (row.Online_Only || row.Offline_Only) {
 				const live = await channel.isLive();
@@ -89,7 +90,12 @@ export const resolve = async (channel: Channel, invocation: string): Promise<Com
 				}
 			}
 
-			const response = formatResponse(row.Response, context.user.Name, channel.Name);
+			// {user}/{channel} zuerst, dann Bedingungen und Variablen ({si_*}, {u_*}, {arg1}, ...) mit den Woertern nach dem Command
+			const response = await resolveVariables(formatResponse(row.Response, context.user.Name, channel.Name), args, {
+				channel: channel.Name,
+				twitchId: channel.Specific_ID,
+				sender: { name: context.user.Name }
+			});
 			return { reply: (row.Reply) ? `@${context.user.Name}, ${response}` : response };
 		},
 		Dynamic_Description: null
@@ -119,3 +125,6 @@ export const remove = async (existing: CustomCommandRow) => {
 	await row.delete();
 	cache.delete(existing.Channel);
 };
+
+/** Fuer "sb js sb.modules.customCommands.resolveVariables(...)" */
+export { resolveVariables } from "../utils/variables.ts";
