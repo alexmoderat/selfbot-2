@@ -1,10 +1,8 @@
 node_modules/
+.yarn/
+!.yarn/releases
+.pnp.*
 .env
 config.json
-.yarn/
-*.log
-
-# Rust-Addon: Build-Artefakte (npm run build-linux in native/boring-ssl-client)
-native/*/target/
-native/*/build/
-.logs/
+*.tsbuildinfo
+stats-stream-token.json

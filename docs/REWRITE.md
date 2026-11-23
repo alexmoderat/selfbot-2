@@ -1,0 +1,33 @@
+# selfbot — Neubau (Branch `rewrite` in selfbot-next (/root/selfbot-next-rewrite))
+
+Stand: 23.11.2026. Alter Stand: Tag `pre-rewrite-2026-11-23` auf `main`. Der laufende Bot (pm2 `selfbot`)
+bleibt auf `main` unverändert, bis der Neubau Feature-Parität hat. DB-Daten in `selfbot_core` und
+`selfbot_data` werden nicht angefasst, der Neubau liest sie weiter (Migrationen nur additiv).
+
+## Vorlagen — Befund
+- **Supibot:** hat `classes/banphrase.ts` (Banphrase-Prüfung der Ausgabe, API/Pajbot, Cache), aber
+  **kein Moderationsmodul** (nur `ban`, `bancheck`, `pyramid-detection`).
+- **DontAddThisBot:** kein Banphrase-System, keine Moderation. Nützlich nur für Einzelfeatures (7TV).
+- Das Moderationsmodul ist daher Eigenbau und wird aus dem bisherigen selfbot
+  (`singletons/moderation*.ts`, `chat-modules/*`) abgeleitet und sauber neu geschnitten.
+
+## Phasen
+1. **Kern:** master, Config, Plattform Twitch, Command-/Chat-Modul-/Cron-Klassen, Router. (Supibot-Struktur)
+2. **Banphrases:** Supibots `Banphrase`-Klasse als Basis (Typen: Pajbot-API, intern, Regex), Ausgabeprüfung
+   im Send-Pfad, Command `banphrases`, Tests.
+3. **Moderation:** ein Modul mit Regelpipeline (Phrasen, Duplicate, Pyramid, ASCII, Raid, Low-Trust, Neu-Account),
+   einheitliche Aktion (delete/timeout/ban), Log, Ausnahmen (Mods/VIPs).
+4. **Commands:** nach Priorität portieren (Basis → Moderation → Stats → Rest), je Command ein Test.
+5. **Umstieg:** Parallelbetrieb im Testchannel, dann pm2-Wechsel.
+
+## Entschieden
+- **Neues Schema** (23.11.2026): neue Schemas `selfbot2_core` und `selfbot2_data`, Redis-DB 10. Das alte
+  `selfbot_core`/`selfbot_data` bleibt für den laufenden Bot unangetastet. Vor dem Umstieg übernimmt ein
+  einmaliges Migrationsskript (`scripts/migrate-from-v1.ts`) Banphrases, Ban-Log, User, Channels,
+  Reminder, Watchtime u. a. Tabellen dürfen dabei bereinigt und neu geschnitten werden.
+
+- **Dashboard** (23.11.2026): `web/` wird nicht mitgenommen, später neu gebaut. Die Moderation schreibt
+  ihre Logs so in die DB, dass ein neues Dashboard sie lesen kann.
+
+## Offen
+Nichts. Nächster Schritt: Phase 1 (Kern).

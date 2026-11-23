@@ -1,0 +1,101 @@
+{
+	"responses": {
+		"commandErrorResponse": "An error occured while executing the command!",
+		"defaultBanphrase": "[Banphrased]"
+	},
+	"values": {
+		"pendingCommandTimeout": 300000,
+		"commandDetailUrlPrefix": null,
+		"legacyRepoPath": "/root/twitch-bot",
+		"otherBotCommandsDir": "/root/twitch-bot/src/commands",
+		"maxIncomingActiveReminders": 10,
+		"maxOutgoingActiveReminders": 10,
+		"maxIncomingScheduledReminders": 5,
+		"maxOutgoingScheduledReminders": 5,
+		"massPingBanphraseThreshold": 10,
+		"modLogChannel": "alexmoderat_modlogs",
+		"utilityChannels": [
+			"ninou2",
+			"testaccountalexmoderat",
+			"im_row1"
+		]
+	},
+	"api": {
+		"port": 11100
+	},
+	"modules": {
+		"chat-modules": {
+			"disableAll": false,
+			"blacklist": [
+				"join-check"
+			],
+			"whitelist": []
+		},
+		"commands": {
+			"prefix": "?",
+			"disableAll": false,
+			"blacklist": [
+				"vstop"
+			],
+			"whitelist": []
+		},
+		"crons": {
+			"disableAll": false,
+			"blacklist": [
+				"auto-join",
+				"justlog-sync"
+			],
+			"whitelist": []
+		}
+	},
+	"platforms": [
+		{
+			"ID": 1,
+			"type": "twitch",
+			"active": true,
+			"selfName": "alexmoderat",
+			"selfId": "1153381727",
+			"messageLimit": 500,
+			"platform": {
+				"webhook": {
+					"port": 11180,
+					"publicUrl": "https://bot.alexmoderat.eu/selfbot-eventsub/webhook"
+				},
+				"dedupeWindow": 600000
+			}
+		},
+		{
+			"ID": 2,
+			"type": "kick",
+			"active": false,
+			"selfName": "",
+			"selfId": "",
+			"messageLimit": 500,
+			"platform": {
+				"webhook": {
+					"port": 11181
+				},
+				"dedupeWindow": 600000,
+				"commandWhitelist": [
+					"ping",
+					"help",
+					"8ball",
+					"roll",
+					"pyramid",
+					"kickjoin"
+				]
+			}
+		},
+		{
+			"ID": 99,
+			"type": "net",
+			"active": true,
+			"selfName": "selfbot",
+			"selfId": "selfbot",
+			"messageLimit": 500,
+			"platform": {
+				"port": 11101
+			}
+		}
+	]
+}

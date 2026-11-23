@@ -1,17 +1,54 @@
 {
+	"include": [
+		"./**/*.ts",
+		"./**/*.json"
+	],
+	"exclude": [
+		"node_modules/**"
+	],
 	"compilerOptions": {
-		"target": "ES2023",
-		"module": "commonjs",
-		"allowJs": true,
-		"checkJs": false,
-		"noEmit": true,
-		"strict": true,
-		"noImplicitAny": false,
-		"skipLibCheck": true,
-		"esModuleInterop": true,
+		"types": [
+			"node"
+		],
+		"rootDir": ".",
+		"noUncheckedSideEffectImports": true,
+		"libReplacement": false,
+		"target": "esnext",
+		"module": "nodenext",
 		"resolveJsonModule": true,
-		"types": ["node"]
+		"noErrorTruncation": false,
+		"assumeChangesOnlyAffectDirectDependencies": true,
+		"allowImportingTsExtensions": true,
+		"rewriteRelativeImportExtensions": true,
+		"allowJs": false,
+		"noEmit": true,
+		"verbatimModuleSyntax": true,
+		"allowSyntheticDefaultImports": true,
+		"esModuleInterop": true,
+		"forceConsistentCasingInFileNames": true,
+		"strict": true,
+		"noImplicitAny": true,
+		"noImplicitReturns": true,
+		"noImplicitThis": true,
+		"strictNullChecks": true,
+		"strictFunctionTypes": true,
+		"strictBindCallApply": true,
+		"strictPropertyInitialization": true,
+		"allowUnusedLabels": false,
+		"useUnknownInCatchVariables": true,
+		"alwaysStrict": true,
+		"noUnusedLocals": false,
+		"noFallthroughCasesInSwitch": true,
+		"erasableSyntaxOnly": true,
+		"skipDefaultLibCheck": true,
+		"skipLibCheck": true,
+		"composite": false,
+		"incremental": true
 	},
-	"include": ["src/**/*.js", "src/**/*.d.ts"],
-	"exclude": ["node_modules", "native"]
+	"watchOptions": {
+		"excludeDirectories": [
+			"**/node_modules",
+			"tests"
+		]
+	}
 }

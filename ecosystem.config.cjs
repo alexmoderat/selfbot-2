@@ -1,0 +1,12 @@
+module.exports = {
+	apps: [{
+		name: "selfbot",
+		cwd: "/root/selfbot",
+		script: "./master.ts",
+		interpreter: "/root/.nvm/versions/node/v24.22.1/bin/node",
+		node_args: "--env-file=.env --enable-experimental-regexp-engine",
+		autorestart: true,
+		max_restarts: 10,
+		restart_delay: 10000
+	}]
+};
