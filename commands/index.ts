@@ -1,45 +1,129 @@
 import type { CommandDefinition } from "../classes/command.ts";
 
+import Cmd7tvCommand from "./7tv/index.ts";
+import Cmd8ballCommand from "./8ball/index.ts";
+import AfkCommand from "./afk/index.ts";
 import AutobanCommand from "./autoban/index.ts";
 import BanCommand from "./ban/index.ts";
 import BancheckCommand from "./bancheck/index.ts";
 import BanphrasesCommand from "./banphrases/index.ts";
 import BansleaderboardCommand from "./bansleaderboard/index.ts";
 import BanstatsCommand from "./banstats/index.ts";
+import BotwebsiteCommand from "./botwebsite/index.ts";
 import BpstatsCommand from "./bpstats/index.ts";
+import ChattersCommand from "./chatters/index.ts";
+import CoinflipCommand from "./coinflip/index.ts";
 import CrossbanCommand from "./crossban/index.ts";
 import CrossbanoptinCommand from "./crossbanoptin/index.ts";
 import DebugCommand from "./debug/index.ts";
+import FollowageCommand from "./followage/index.ts";
+import FollowersCommand from "./followers/index.ts";
 import FollowprotectionCommand from "./followprotection/index.ts";
+import GetprofilepictureCommand from "./getprofilepicture/index.ts";
+import HowCommand from "./how/index.ts";
 import IsbannedCommand from "./isbanned/index.ts";
 import LangmodCommand from "./langmod/index.ts";
+import LastclipsCommand from "./lastclips/index.ts";
+import LastlineCommand from "./lastline/index.ts";
 import MassbanCommand from "./massban/index.ts";
+import MasspingCommand from "./massping/index.ts";
+import MathCommand from "./math/index.ts";
+import McCommand from "./mc/index.ts";
 import ModcountCommand from "./modcount/index.ts";
 import ModerationCommand from "./moderation/index.ts";
 import ModsCommand from "./mods/index.ts";
+import OptoutCommand from "./optout/index.ts";
+import PermissionsCommand from "./permissions/index.ts";
+import PickCommand from "./pick/index.ts";
 import PingCommand from "./ping/index.ts";
+import PresetCommand from "./preset/index.ts";
+import PyramidCommand from "./pyramid/index.ts";
+import RaidshoutoutCommand from "./raidshoutout/index.ts";
+import RemindCommand from "./remind/index.ts";
+import ReminderlistCommand from "./reminderlist/index.ts";
+import RepeatCommand from "./repeat/index.ts";
+import ReportCommand from "./report/index.ts";
+import RollCommand from "./roll/index.ts";
+import SetCommand from "./set/index.ts";
+import SetgameCommand from "./setgame/index.ts";
+import SetprefixCommand from "./setprefix/index.ts";
+import SettitleCommand from "./settitle/index.ts";
 import SightingsCommand from "./sightings/index.ts";
+import SubscribeCommand from "./subscribe/index.ts";
+import SubtrackerCommand from "./subtracker/index.ts";
+import SuggestCommand from "./suggest/index.ts";
+import TimeCommand from "./time/index.ts";
+import TimelistCommand from "./timelist/index.ts";
+import TitleCommand from "./title/index.ts";
+import TranslateCommand from "./translate/index.ts";
+import UserCommand from "./user/index.ts";
+import UsertimezonesetCommand from "./usertimezoneset/index.ts";
+import VanishCommand from "./vanish/index.ts";
+import WeatherCommand from "./weather/index.ts";
 import WhenbotbansCommand from "./whenbotbans/index.ts";
+import WhoisliveCommand from "./whoislive/index.ts";
 
 export const commandDefinitions: CommandDefinition[] = [
+	Cmd7tvCommand,
+	Cmd8ballCommand,
+	AfkCommand,
 	AutobanCommand,
 	BanCommand,
 	BancheckCommand,
 	BanphrasesCommand,
 	BansleaderboardCommand,
 	BanstatsCommand,
+	BotwebsiteCommand,
 	BpstatsCommand,
+	ChattersCommand,
+	CoinflipCommand,
 	CrossbanCommand,
 	CrossbanoptinCommand,
 	DebugCommand,
+	FollowageCommand,
+	FollowersCommand,
 	FollowprotectionCommand,
+	GetprofilepictureCommand,
+	HowCommand,
 	IsbannedCommand,
 	LangmodCommand,
+	LastclipsCommand,
+	LastlineCommand,
 	MassbanCommand,
+	MasspingCommand,
+	MathCommand,
+	McCommand,
 	ModcountCommand,
 	ModerationCommand,
 	ModsCommand,
+	OptoutCommand,
+	PermissionsCommand,
+	PickCommand,
 	PingCommand,
+	PresetCommand,
+	PyramidCommand,
+	RaidshoutoutCommand,
+	RemindCommand,
+	ReminderlistCommand,
+	RepeatCommand,
+	ReportCommand,
+	RollCommand,
+	SetCommand,
+	SetgameCommand,
+	SetprefixCommand,
+	SettitleCommand,
 	SightingsCommand,
-	WhenbotbansCommand
+	SubscribeCommand,
+	SubtrackerCommand,
+	SuggestCommand,
+	TimeCommand,
+	TimelistCommand,
+	TitleCommand,
+	TranslateCommand,
+	UserCommand,
+	UsertimezonesetCommand,
+	VanishCommand,
+	WeatherCommand,
+	WhenbotbansCommand,
+	WhoisliveCommand
 ];

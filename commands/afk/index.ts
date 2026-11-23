@@ -1,0 +1,82 @@
+import { SupiError } from "supi-core";
+import { declare } from "../../classes/command.ts";
+import { afkDefinitions } from "../../classes/afk.ts";
+
+const { invocations, specialSuffixes } = afkDefinitions;
+const STATUS_LENGTH_CHARACTER_LIMIT = 2000;
+
+export default declare({
+	Name: "afk",
+	Aliases: ["gn", "brb", "shower", "food", "lurk", "poop", "💩", "work", "study", "nap"],
+	Cooldown: 10_000,
+	Description: "Flags you as AFK. Supports a custom AFK message.",
+	Usage: "afk [text]",
+	Flags: ["pipe"],
+	Params: [],
+	Whitelist_Response: null,
+	Code: (async function afk (context, ...args) {
+		if (context.privateMessage && sb.AwayFromKeyboard.get(context.user)) {
+			return {
+				success: false,
+				reply: "You are already AFK!"
+			};
+		}
+
+		const invocation = context.invocation;
+		const target = invocations.find(i => i.name === invocation || i.aliases?.includes(invocation));
+		if (!target) {
+			throw new SupiError({
+				message: "Assert error: AFK invocation does not match",
+				args: { invocation }
+			});
+		}
+
+		let text = args.join(" ").trim();
+		if (text.length === 0 && target.noTextString) {
+			text = target.noTextString;
+		}
+
+		if (target.textSuffix) {
+			text = `${text} ${target.textSuffix}`;
+		}
+		else if (target.specialSuffix) {
+			const suffixes = specialSuffixes[target.specialSuffix];
+			const suffix = core.Utils.randArray(suffixes);
+
+			text = `${text} ${suffix}`;
+		}
+
+		await sb.AwayFromKeyboard.set(context.user, {
+			Text: core.Utils.wrapString(text, STATUS_LENGTH_CHARACTER_LIMIT, { keepWhitespace: false }),
+			Status: target.name,
+			Interrupted_ID: null
+		});
+
+		// Supibot schickt das als partialReplies (Name und Text banphrase-geprueft) - hier eine Antwort
+		return {
+			success: true,
+			reply: `${context.displayName} is ${target.status}: ${text}`
+		};
+	}),
+	Dynamic_Description: (prefix) => [
+		"Flags you as AFK (away from keyboard).",
+		"While you are AFK, others can check if you are AFK.",
+		"On your first message while AFK, the status ends and the bot will announce you coming back.",
+		"Several aliases exist in order to make going AFK for different situations easier.",
+		"",
+
+		`<code>${prefix}afk (status)</code>`,
+		`You are now AFK with the provided status`,
+		``,
+
+		`<code>${prefix}poop (status)</code>`,
+		`You are now pooping.`,
+		``,
+
+		`<code>${prefix}brb (status)</code>`,
+		`You will be right back.`,
+		``,
+
+		`and more - check the aliases`
+	]
+});

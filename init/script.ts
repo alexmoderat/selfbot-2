@@ -26,6 +26,9 @@ const DEFINITIONS = [
 	"selfbot2_data/tables/Moderation_Ban_Log",
 	"selfbot2_data/tables/Autoban_Log",
 	"selfbot2_data/tables/First_Message_Sighting",
+	"selfbot2_data/tables/Suggestion",
+	"selfbot2_data/tables/Event_Subscription",
+	"selfbot2_data/tables/Justlog_Extra",
 	"selfbot2_data/tables/User_Token"
 ] as const;
 
