@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { findByKey, matches, phraseColumns, pickHarshest, severity, uuidPrefix, type ModerationPhrase } from "../singletons/moderation-phrases.ts";
 import { channelTopics, parseTopic } from "../singletons/pubsub.ts";
 import { parseLength, parseTrigger } from "../commands/banphrases/index.ts";
-import { bumpEscalation, getModerationStats } from "../chat-modules/banphrase-filter/index.ts";
-import { formatBotbansText } from "../singletons/moderation.ts";
+import { bumpEscalation, formatBotbansText } from "../singletons/moderation.ts";
+import { ModerationModule } from "../singletons/moderation-module.ts";
 import { rolesFromBadges } from "../utils/text-analysis.ts";
 
 const phrase = (data: Partial<ModerationPhrase>): ModerationPhrase => ({
@@ -164,17 +164,21 @@ describe("Auto-Ban-Text und Rollen", () => {
 	});
 });
 
-describe("getModerationStats", () => {
-	it("liefert Zaehler, aktive Eskalationen und config (wie pajbots sb.modules.moderation)", () => {
+describe("sb.modules.moderation", () => {
+	it("JSON wie bei den anderen Bots: nur Zaehler und config", () => {
+		const json = JSON.parse(JSON.stringify(new ModerationModule())) as Record<string, unknown>;
+		assert.deepEqual(Object.keys(json), ["banphrasesTriggered", "config"]);
+		assert.equal(typeof json.banphrasesTriggered, "number");
+		assert.deepEqual(json.config, { repeatedOffensesThreshold: 7200, maxTimeoutDuration: 1_209_600, recentMessageTTL: 600 });
+	});
+
+	it("stats(): aktive Eskalationen verfallen nach 24 h", () => {
 		const now = 5_000_000_000_000;
 		bumpEscalation("stats-test", now);
-		const stats = getModerationStats(now);
-		assert.equal(typeof stats.banphrasesTriggered, "number");
-		assert.ok(stats.activeEscalations >= 1);
-		assert.equal(stats.config.maxTimeoutDuration, 1_209_600);
-		assert.equal(stats.config.splitWindow, 30_000);
-		assert.equal("reloadInterval" in stats, false, "nur unter config");
-		assert.equal(getModerationStats(now + 25 * 60 * 60 * 1000).activeEscalations, 0, "nach 24 h verfallen");
+		const module = new ModerationModule();
+		assert.ok(module.stats(now).activeEscalations >= 1);
+		assert.equal(module.stats(now + 25 * 60 * 60 * 1000).activeEscalations, 0);
+		assert.equal("reloadInterval" in module.stats(now), false, "nur unter config");
 	});
 });
 

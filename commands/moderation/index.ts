@@ -1,5 +1,4 @@
 import { declare } from "../../classes/command.ts";
-import { answerNthBotBan, formatBotbansText, getAutobanCounts } from "../../singletons/moderation.ts";
 
 /**
  * Auto-Ban-Zahlen eines Channels plus zwei Schalter (aus sb-v2):
@@ -55,15 +54,15 @@ export default declare({
 		}
 
 		// "!bb 5" / "!bb global 366": Abkuerzung fuer !whenbotbans (alexmoderat, 28.10.2026: beide Aliase)
-		const nth = await answerNthBotBan(args, channel.Name, display);
+		const nth = await sb.modules.moderation.actions.answerNthBotBan(args, channel.Name, display);
 		if (nth) {
 			return { reply: nth };
 		}
 
-		const counts = await getAutobanCounts(channel.Name);
+		const counts = await sb.modules.moderation.actions.getAutobanCounts(channel.Name);
 		const template = await channel.getDataProperty("botbansText");
 		return {
-			reply: formatBotbansText(template, { username: context.user.Name, channel: channel.Name, count: counts.channel, global: counts.global })
+			reply: sb.modules.moderation.actions.formatBotbansText(template, { username: context.user.Name, channel: channel.Name, count: counts.channel, global: counts.global })
 		};
 	},
 	Dynamic_Description: null

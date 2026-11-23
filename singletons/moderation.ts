@@ -515,3 +515,20 @@ export const bumpOffense = (key: string, windowMs: number, now: number = Date.no
 
 	return count;
 };
+
+/* ---------- Eskalierende Phrasen (Escalate: 1. Treffer zaehlen, 2. Timeout, ab 3. Ban) ---------- */
+
+// Zaehler verfaellt nach 24 h ohne neuen Treffer, reiner In-Memory-Zaehler.
+export const ESCALATE_IDLE = 24 * 60 * 60 * 1000;
+const escalation = new Map<string, { count: number; at: number; }>();
+
+export const bumpEscalation = (key: string, now: number = Date.now()) => {
+	const previous = escalation.get(key);
+	const count = (previous && now - previous.at < ESCALATE_IDLE) ? previous.count + 1 : 1;
+	escalation.set(key, { count, at: now });
+	return count;
+};
+
+export const countActiveEscalations = (now: number = Date.now()) => (
+	[...escalation.values()].filter(i => now - i.at < ESCALATE_IDLE).length
+);

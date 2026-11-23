@@ -1,10 +1,10 @@
 import { declare } from "../../classes/command.ts";
-import * as phrases from "../../singletons/moderation-phrases.ts";
+import type { ModerationPhrase, PhraseChanges } from "../../singletons/moderation-phrases.ts";
 import { uploadToHaste } from "../../utils/haste.ts";
 import { validateBanphraseReason } from "../../utils/ban-reason.ts";
 
 /** Grund-Pflicht nur fuer neue Phrasen - ein erneutes addbp auf eine vorhandene aendert nur die angegebenen Felder */
-const reasonError = (list: readonly phrases.ModerationPhrase[], phrase: string, name: string | undefined) => (
+const reasonError = (list: readonly ModerationPhrase[], phrase: string, name: string | undefined) => (
 	(list.some(i => i.Phrase === phrase)) ? null : validateBanphraseReason(name, phrase)
 );
 
@@ -74,8 +74,8 @@ const addOptions = (flags: Set<string>, p: ExtraParams) => ({
 });
 
 /** Genau eine Phrase per UUID(-Anfang), Name, Wortlaut oder Grund - sonst die Fehlerantwort */
-const pickOne = (list: readonly phrases.ModerationPhrase[], key: string) => {
-	const hits = phrases.findByKey(list, key);
+const pickOne = (list: readonly ModerationPhrase[], key: string) => {
+	const hits = sb.modules.moderation.phrases.findByKey(list, key);
 	if (hits.length > 1) {
 		return { error: `"${key}" matches more than one banphrase — use the ID` };
 	}
@@ -126,7 +126,7 @@ export default declare({
 
 		// Auflisten (sb-v2: JSON im Format der Dashboard-Exporte)
 		if (mode === "banphrases" || mode === "phrases" || mode === "listphrases" || mode === "listbp") {
-			const list = phrases.getGlobal();
+			const list = sb.modules.moderation.phrases.getGlobal();
 			if (list.length === 0) {
 				return { reply: `@${display}, No phrases configured` };
 			}
@@ -165,12 +165,12 @@ export default declare({
 				return { reply: `@${display}, Usage: addbp trigger:<phrase|/regex/flags> name:"reason" [--ignorevip] [--ignoresub] [--escalate] [length:-1]` };
 			}
 
-			const error = reasonError(phrases.getGlobal(), trigger.phrase, p.name);
+			const error = reasonError(sb.modules.moderation.phrases.getGlobal(), trigger.phrase, p.name);
 			if (error) {
 				return { reply: `@${display}, ${error} — add name:"reason".` };
 			}
 
-			const uuid = await phrases.addPhrase({}, {
+			const uuid = await sb.modules.moderation.phrases.addPhrase({}, {
 				...trigger,
 				...addOptions(flags, p),
 				addedBy: context.user.Name
@@ -192,12 +192,12 @@ export default declare({
 				return { reply: `@${display}, I'm not in #${channelName}.` };
 			}
 
-			const error = reasonError(phrases.getChannelPhrases(channel.ID), phrase, p.name);
+			const error = reasonError(sb.modules.moderation.phrases.getChannelPhrases(channel.ID), phrase, p.name);
 			if (error) {
 				return { reply: `@${display}, ${error} — add name:"reason".` };
 			}
 
-			const uuid = await phrases.addPhrase({ channel: channel.ID }, {
+			const uuid = await sb.modules.moderation.phrases.addPhrase({ channel: channel.ID }, {
 				phrase,
 				isRegex: flags.has("regex"),
 				regexFlags: "i",
@@ -217,7 +217,7 @@ export default declare({
 				return { reply: `@${display}, Usage: ${editUsage(isChannel)}` };
 			}
 
-			const changes: phrases.PhraseChanges = {};
+			const changes: PhraseChanges = {};
 			const trigger = parseTrigger(p.trigger);
 			if (trigger) {
 				Object.assign(changes, { phrase: trigger.phrase, isRegex: trigger.isRegex, regexFlags: trigger.regexFlags });
@@ -237,12 +237,12 @@ export default declare({
 				...((p.keywords !== undefined) ? { titleKeywords: parseKeywordList(p.keywords) } : {})
 			});
 
-			const fields = phrases.changedFields(changes);
+			const fields = sb.modules.moderation.phrases.changedFields(changes);
 			if (fields.length === 0) {
 				return { reply: `@${display}, nothing to change — give at least one of trigger:, name:, length:, ignorevip:, ignoresub:, escalate:, active:, online:, offline:, incremental:, multiplier:, silent:, keywords:.` };
 			}
 
-			let list = phrases.getGlobal();
+			let list = sb.modules.moderation.phrases.getGlobal();
 			let where = "";
 			if (isChannel) {
 				const { channel, channelName } = resolveChannel(channelRaw);
@@ -250,11 +250,11 @@ export default declare({
 					return { reply: `@${display}, I'm not in #${channelName}.` };
 				}
 
-				list = phrases.getChannelPhrases(channel.ID);
+				list = sb.modules.moderation.phrases.getChannelPhrases(channel.ID);
 				where = ` in #${channel.Name}`;
 			}
 
-			const result = await phrases.updatePhrase(list, key, changes);
+			const result = await sb.modules.moderation.phrases.updatePhrase(list, key, changes);
 			if (!result.ok) {
 				const why = {
 					notfound: `no banphrase found for "${key}"`,
@@ -275,12 +275,12 @@ export default declare({
 				return { reply: `@${display}, Usage: delbp <name|id>` };
 			}
 
-			const { phrase: found, error } = pickOne(phrases.getGlobal(), name);
+			const { phrase: found, error } = pickOne(sb.modules.moderation.phrases.getGlobal(), name);
 			if (!found) {
 				return { reply: `@${display}, ${error ?? `No banphrase found with name or ID "${name}"`}.` };
 			}
 
-			await phrases.removePhrase(found);
+			await sb.modules.moderation.phrases.removePhrase(found);
 			return { reply: `@${display}, banphrase "${name}" deleted. (ID: ${found.UUID})` };
 		}
 
@@ -297,12 +297,12 @@ export default declare({
 				return { reply: `@${display}, Phrase not found in #${channelName}.` };
 			}
 
-			const { phrase: found, error } = pickOne(phrases.getChannelPhrases(channel.ID), phrase);
+			const { phrase: found, error } = pickOne(sb.modules.moderation.phrases.getChannelPhrases(channel.ID), phrase);
 			if (!found) {
 				return { reply: `@${display}, ${error ?? "Phrase not found"} in #${channel.Name}.` };
 			}
 
-			await phrases.removePhrase(found);
+			await sb.modules.moderation.phrases.removePhrase(found);
 			return { reply: `@${display}, phrase removed from #${channel.Name}: "${found.Phrase}" (ID: ${found.UUID})` };
 		}
 
@@ -312,12 +312,12 @@ export default declare({
 			return { reply: `@${display}, Usage: removephrase <phrase|id>` };
 		}
 
-		const { phrase: found, error } = pickOne(phrases.getGlobal(), phrase);
+		const { phrase: found, error } = pickOne(sb.modules.moderation.phrases.getGlobal(), phrase);
 		if (!found) {
 			return { reply: `@${display}, ${(error) ? `${error}.` : "Phrase not found!"}` };
 		}
 
-		await phrases.removePhrase(found);
+		await sb.modules.moderation.phrases.removePhrase(found);
 		return { reply: `@${display}, Phrase removed! (ID: ${found.UUID})` };
 	},
 	Dynamic_Description: null

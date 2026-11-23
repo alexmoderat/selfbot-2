@@ -17,6 +17,7 @@ import { Filter } from "./classes/filter.ts";
 import { Reminder } from "./classes/reminder.ts";
 import { User } from "./classes/user.ts";
 import { Platform } from "./platforms/template.ts";
+import { ModerationModule } from "./singletons/moderation-module.ts";
 
 type ModuleListConfig = {
 	disableAll: boolean;
@@ -33,6 +34,8 @@ interface GlobalSb {
 	Command: typeof Command;
 	Crons: CronWrapper[];
 	Filter: typeof Filter;
+	/** Zustand der Module fuer den debug-Command, z. B. "sb js sb.modules.moderation" */
+	modules: { moderation: ModerationModule; };
 	Platform: typeof Platform;
 	Reminder: typeof Reminder;
 	User: typeof User;
@@ -120,11 +123,15 @@ globalThis.sb = {
 	Command,
 	Crons: [],
 	Filter,
+	modules: {
+		moderation: new ModerationModule()
+	},
 	Platform,
 	Reminder,
 	User
 };
 
+await sb.modules.moderation.initialize();
 await sb.ChatModule.initialize();
 console.timeEnd("basic bot modules");
 

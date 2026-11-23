@@ -1,7 +1,5 @@
 import { defineChatModule } from "../../classes/chat-module.ts";
-import * as phrases from "../../singletons/moderation-phrases.ts";
 import { isBanEvader, isSuspicious } from "../../singletons/low-trust-state.ts";
-import { announceAutobanCount, announceBan, banUser, bumpOffense, getStreamTitle, targetFromChannel } from "../../singletons/moderation.ts";
 import { getConfig } from "../../config.ts";
 import { deobfuscate, getLinkSpamReason, isTrustedSender, rolesFromBadges } from "../../utils/text-analysis.ts";
 import { formatBanphraseReason, localizeViewbotReason } from "../../utils/ban-reason.ts";
@@ -25,44 +23,10 @@ const rememberMessage = (key: string, text: string) => {
 	}, SPLIT_WINDOW).unref();
 };
 
-// Eskalierende Phrasen: 1. Treffer nur zaehlen, 2. Timeout in Basislaenge, ab dem 3. permanenter Ban.
-// Zaehler verfaellt nach 24 h ohne neuen Treffer, reiner In-Memory-Zaehler.
-const ESCALATE_IDLE = 24 * 60 * 60 * 1000;
-const escalation = new Map<string, { count: number; at: number; }>();
-
-export const bumpEscalation = (key: string, now: number = Date.now()) => {
-	const previous = escalation.get(key);
-	const count = (previous && now - previous.at < ESCALATE_IDLE) ? previous.count + 1 : 1;
-	escalation.set(key, { count, at: now });
-	return count;
-};
-
-/**
- * Zustand fuer "moderation" im eval (alexmoderat, 05.11.2026: "bei banphrases triggered sowie hier" - pajbots
- * sb.modules.moderation mit banphrasesTriggered und config). Zeiten in Millisekunden.
- */
-export const getModerationStats = (now: number = Date.now()) => {
-	const { reloadInterval, ...stats } = phrases.getStats();
-	return {
-		...stats,
-		activeEscalations: [...escalation.values()].filter(i => now - i.at < ESCALATE_IDLE).length,
-		config: {
-			splitWindow: SPLIT_WINDOW,
-			escalateIdle: ESCALATE_IDLE,
-			escalateDefaultTimeout: 60,
-			...getConfig().values.moderation,
-			reloadInterval
-		}
-	};
-};
-
 export default defineChatModule({
 	name: "banphrase-filter",
 	description: "Bans or times out on moderation banphrase hits and link spam.",
 	scope: "global",
-	initialize: async () => {
-		await phrases.initialize();
-	},
 	handlers: {
 		message: async (context) => {
 			const { channel, user, message, data } = context;
@@ -85,12 +49,12 @@ export default defineChatModule({
 			// Banphrase-Treffer
 			// Immune Phrasen fallen schon in findMatch weg - so greift eine andere passende Phrase noch
 			const online = await context.platform.isChannelLive(channel) === true;
-			const title = (online && channel.Specific_ID && phrases.hasTitleKeywords(channel.ID)) ? await getStreamTitle(channel.Specific_ID) : null;
+			const title = (online && channel.Specific_ID && sb.modules.moderation.phrases.hasTitleKeywords(channel.ID)) ? await sb.modules.moderation.actions.getStreamTitle(channel.Specific_ID) : null;
 			const state = { online, title };
-			let matched = phrases.findMatch(channel.ID, lowerMessage, roles, state);
+			let matched = sb.modules.moderation.phrases.findMatch(channel.ID, lowerMessage, roles, state);
 			if (!matched && previous && Date.now() - previous.at < SPLIT_WINDOW) {
 				// trim() gegen Doppel-Leerzeichen an der Nahtstelle ("add me on " + " discord...")
-				matched = phrases.findMatch(channel.ID, `${previous.text.trim()} ${lowerMessage.trim()}`, roles, state);
+				matched = sb.modules.moderation.phrases.findMatch(channel.ID, `${previous.text.trim()} ${lowerMessage.trim()}`, roles, state);
 			}
 
 			if (matched && !trusted) {
@@ -101,11 +65,11 @@ export default defineChatModule({
 
 				if (matched.Incremental) {
 					const { repeatedOffensesThreshold, maxTimeoutDuration } = getConfig().values.moderation;
-					const count = bumpOffense(`${channel.ID}:${userId}:${matched.ID}`, repeatedOffensesThreshold * 1000);
-					duration = phrases.incrementalDuration(matched.Duration, matched.Multiplier, count, maxTimeoutDuration);
+					const count = sb.modules.moderation.actions.bumpOffense(`${channel.ID}:${userId}:${matched.ID}`, repeatedOffensesThreshold * 1000);
+					duration = sb.modules.moderation.phrases.incrementalDuration(matched.Duration, matched.Multiplier, count, maxTimeoutDuration);
 				}
 				else if (matched.Escalate) {
-					const count = bumpEscalation(`${channel.ID}:${userId}:${matched.ID}`);
+					const count = sb.modules.moderation.actions.bumpEscalation(`${channel.ID}:${userId}:${matched.ID}`);
 					if (count <= 1) {
 						console.log(`[banphrase-filter] ESCALATE (1. Treffer, kein Timeout): ${user.Name} in #${channel.Name} "${matched.Phrase}"`);
 						return;
@@ -115,17 +79,17 @@ export default defineChatModule({
 				}
 
 				const status = (evader) ? "BAN EVADER" : (suspicious) ? "SUSPICIOUS" : "REGULAR";
-				phrases.recordHit(matched, channel.ID);
+				sb.modules.moderation.phrases.recordHit(matched, channel.ID);
 
 				const localizedReason = localizeViewbotReason(channel.Name, matched.Reason || matched.Phrase);
 				const reason = formatBanphraseReason(localizedReason, context.platform.selfName);
-				const ok = await banUser(targetFromChannel(channel, userId, user.Name), { reason, duration, status, automated: true });
+				const ok = await sb.modules.moderation.actions.banUser(sb.modules.moderation.actions.targetFromChannel(channel, userId, user.Name), { reason, duration, status, automated: true });
 
 				if (ok) {
 					console.log(`[banphrase-filter] ${(duration) ? `TIMEOUT ${duration}s` : "BAN"} ${user.Name} in #${channel.Name} [${status}]`);
 					if (!matched.Silent) {
-						await announceBan(channel.Name, user.Name, localizedReason, duration ?? null);
-						await announceAutobanCount(channel);
+						await sb.modules.moderation.actions.announceBan(channel.Name, user.Name, localizedReason, duration ?? null);
+						await sb.modules.moderation.actions.announceAutobanCount(channel);
 					}
 				}
 
@@ -143,12 +107,12 @@ export default defineChatModule({
 
 			// "best viewers" -> Domains ins sellerbot-Preset lernen
 			if (lowerMessage.includes("best viewers")) {
-				const preset = phrases.getPreset("sellerbot");
+				const preset = sb.modules.moderation.phrases.getPreset("sellerbot");
 				if (preset) {
 					for (const domain of linkSpam.domains) {
 						const phrase = domain.toLowerCase().trim();
 						if (phrase.length >= 4) {
-							await phrases.addPhrase({ preset: preset.ID }, { phrase, reason: "seller bot", addedBy: context.platform.selfName });
+							await sb.modules.moderation.phrases.addPhrase({ preset: preset.ID }, { phrase, reason: "seller bot", addedBy: context.platform.selfName });
 							console.log(`[banphrase-filter] Seller-Domain ins Preset gelernt: ${phrase}`);
 						}
 					}
@@ -159,11 +123,11 @@ export default defineChatModule({
 			const localizedReason = localizeViewbotReason(channel.Name, "Viewbot Services");
 			const reason = formatBanphraseReason(localizedReason, context.platform.selfName);
 			const status = (evader) ? "BAN EVADER LINKSPAM" : (suspicious) ? "SUSPICIOUS LINKSPAM" : "REGULAR LINKSPAM";
-			const ok = await banUser(targetFromChannel(channel, userId, user.Name), { reason, status, automated: true });
+			const ok = await sb.modules.moderation.actions.banUser(sb.modules.moderation.actions.targetFromChannel(channel, userId, user.Name), { reason, status, automated: true });
 
 			if (ok) {
-				await announceBan(channel.Name, user.Name, localizedReason, null);
-				await announceAutobanCount(channel);
+				await sb.modules.moderation.actions.announceBan(channel.Name, user.Name, localizedReason, null);
+				await sb.modules.moderation.actions.announceAutobanCount(channel);
 			}
 		}
 	}
