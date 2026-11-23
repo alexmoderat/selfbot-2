@@ -76,11 +76,15 @@ export abstract class Platform<T extends PlatformConfig = PlatformConfig> {
 			return false;
 		}
 
-		// "!wort" ohne no-prefix-Command ist kein Command
-		if (parsed.altOnly && !Command.get(parsed.invocation)) {
+		// Kein eingebautes Command (oder "!wort" ohne no-prefix-Command)? Dann die Custom Commands des Channels
+		let custom = null;
+		if (request.channel && (parsed.altOnly || !Command.get(parsed.invocation))) {
+			custom = await sb.modules.customCommands.resolve(request.channel, parsed.invocation).catch(() => null);
+		}
+		if (parsed.altOnly && !custom) {
 			return false;
 		}
-		const builtIn = Command.get(parsed.invocation);
+		const builtIn = (custom) ? null : Command.get(parsed.invocation);
 		if (builtIn && !this.isCommandAllowed(builtIn.Name)) {
 			return false;
 		}
@@ -92,7 +96,7 @@ export abstract class Platform<T extends PlatformConfig = PlatformConfig> {
 			channel: request.channel,
 			platform: this,
 			platformSpecificData: request.platformSpecificData,
-			options: { privateMessage: !request.channel, usedPrefix: parsed.usedPrefix }
+			options: { privateMessage: !request.channel, usedPrefix: parsed.usedPrefix, command: custom ?? undefined }
 		});
 
 		if (!result.reply) {

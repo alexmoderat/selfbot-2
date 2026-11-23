@@ -2,6 +2,7 @@ import type { CommandDefinition } from "../classes/command.ts";
 
 import Cmd7tvCommand from "./7tv/index.ts";
 import Cmd8ballCommand from "./8ball/index.ts";
+import AddcmdCommand from "./addcmd/index.ts";
 import AfkCommand from "./afk/index.ts";
 import AutobanCommand from "./autoban/index.ts";
 import BanCommand from "./ban/index.ts";
@@ -15,6 +16,7 @@ import ChattersCommand from "./chatters/index.ts";
 import CoinflipCommand from "./coinflip/index.ts";
 import CrossbanCommand from "./crossban/index.ts";
 import CrossbanoptinCommand from "./crossbanoptin/index.ts";
+import CustomcmdCommand from "./customcmd/index.ts";
 import DebugCommand from "./debug/index.ts";
 import FollowageCommand from "./followage/index.ts";
 import FollowersCommand from "./followers/index.ts";
@@ -49,6 +51,7 @@ import SetgameCommand from "./setgame/index.ts";
 import SetprefixCommand from "./setprefix/index.ts";
 import SettitleCommand from "./settitle/index.ts";
 import SightingsCommand from "./sightings/index.ts";
+import SubraidCommand from "./subraid/index.ts";
 import SubscribeCommand from "./subscribe/index.ts";
 import SubtrackerCommand from "./subtracker/index.ts";
 import SuggestCommand from "./suggest/index.ts";
@@ -66,6 +69,7 @@ import WhoisliveCommand from "./whoislive/index.ts";
 export const commandDefinitions: CommandDefinition[] = [
 	Cmd7tvCommand,
 	Cmd8ballCommand,
+	AddcmdCommand,
 	AfkCommand,
 	AutobanCommand,
 	BanCommand,
@@ -79,6 +83,7 @@ export const commandDefinitions: CommandDefinition[] = [
 	CoinflipCommand,
 	CrossbanCommand,
 	CrossbanoptinCommand,
+	CustomcmdCommand,
 	DebugCommand,
 	FollowageCommand,
 	FollowersCommand,
@@ -113,6 +118,7 @@ export const commandDefinitions: CommandDefinition[] = [
 	SetprefixCommand,
 	SettitleCommand,
 	SightingsCommand,
+	SubraidCommand,
 	SubscribeCommand,
 	SubtrackerCommand,
 	SuggestCommand,

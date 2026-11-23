@@ -11,8 +11,10 @@ import LanguageModerationModule from "./language-moderation/index.ts";
 import LowTrustModule from "./low-trust/index.ts";
 import ModActionsLogModule from "./mod-actions-log/index.ts";
 import NewAccountGuardModule from "./new-account-guard/index.ts";
+import RaidNotifierModule from "./raid-notifier/index.ts";
 import RaidProtectionModule from "./raid-protection/index.ts";
 import SocialMediaScammerBotModule from "./social-media-scammer-bot/index.ts";
+import TriggerCommandsModule from "./trigger-commands/index.ts";
 import UsernameEvaderBanModule from "./username-evader-ban/index.ts";
 import ViewbotSellerBotModule from "./viewbot-seller-bot/index.ts";
 
@@ -28,8 +30,10 @@ export const chatModuleDefinitions: ChatModuleDefinition[] = [
 	LowTrustModule,
 	ModActionsLogModule,
 	NewAccountGuardModule,
+	RaidNotifierModule,
 	RaidProtectionModule,
 	SocialMediaScammerBotModule,
+	TriggerCommandsModule,
 	UsernameEvaderBanModule,
 	ViewbotSellerBotModule
 ];

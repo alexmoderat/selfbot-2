@@ -18,6 +18,8 @@ import { Reminder } from "./classes/reminder.ts";
 import { User } from "./classes/user.ts";
 import { Platform } from "./platforms/template.ts";
 import { ModerationModule } from "./singletons/moderation-module.ts";
+import * as customCommands from "./singletons/custom-commands.ts";
+import * as triggerCommands from "./singletons/trigger-commands.ts";
 
 type ModuleListConfig = {
 	disableAll: boolean;
@@ -35,7 +37,7 @@ interface GlobalSb {
 	Crons: CronWrapper[];
 	Filter: typeof Filter;
 	/** Zustand der Module fuer den debug-Command, z. B. "sb js sb.modules.moderation" */
-	modules: { moderation: ModerationModule; };
+	modules: { moderation: ModerationModule; customCommands: typeof customCommands; triggerCommands: typeof triggerCommands; };
 	Platform: typeof Platform;
 	Reminder: typeof Reminder;
 	User: typeof User;
@@ -124,7 +126,9 @@ globalThis.sb = {
 	Crons: [],
 	Filter,
 	modules: {
-		moderation: new ModerationModule()
+		moderation: new ModerationModule(),
+		customCommands,
+		triggerCommands
 	},
 	Platform,
 	Reminder,
