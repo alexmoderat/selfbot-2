@@ -50,5 +50,11 @@ Moderations-Banphrases mit Active/Online/Offline/Titel-Stichworte/Incremental/Si
 **Bewusst nicht uebernommen:** Output-Banphrases nach Supibot (nicht gebraucht), Dashboard (spaeter neu), CatQuery-Checks,
 `userJoin`-Quelle (Join-Poller) und damit `join-check` und `new-account-followers-guard`.
 
+**Datenuebernahme (23.11.2026):** Quelle ist die Postgres-DB des Live-Bots (`selfbot_next`), nicht die alte MariaDB. Skript
+`yarn migrate-live` (Probelauf, `--apply`, `--reset`, `--mode inactive|read|keep`, `--only`). Erster Import ist gelaufen
+(365 Channels alle `Inactive`, 18.949 User, 292 Banphrases, 27.416 Ban-Log, 98 Custom Commands, 7 Trigger, Statistik, 4,46 Mio
+Watch-Streaks). Beim Umstieg: alten Bot stoppen, dann `yarn migrate-live --apply --reset --mode keep` (holt den neuesten Stand
+und uebernimmt die Modes), danach pm2 umstellen. Gehen dabei nur case-only-Duplikate verloren (MariaDB-Collation), ist das erwartet.
+
 **Offen:** Fake-Live-Erkennung, `modleaderboard`, `botcheck`, Rest der Nicht-Moderations-Commands aus dem alten selfbot,
 Datenuebernahme (`scripts/migrate-from-v1.ts`), Umstieg.
