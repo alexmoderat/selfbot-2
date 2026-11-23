@@ -6,3 +6,4 @@ node_modules/
 config.json
 *.tsbuildinfo
 stats-stream-token.json
+node_modules

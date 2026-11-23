@@ -220,7 +220,7 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 	 */
 	#readViaIrc (channel: Channel) {
 		if (this.#ircChannels.size === 0) {
-			ircReader.start(this.selfName, {
+			void ircReader.start(this.selfName, {
 				message: (event, firstMessage) => {
 					this.#ircFirstMessage.set(event.message_id, firstMessage);
 					void this.#handleChatMessage(event)
@@ -264,7 +264,7 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 	async sendToBroadcaster (message: string, broadcasterId: string, options: { replyTo?: string | null; } = {}) {
 		const ircChannel = (this.usesIrc) ? Channel.getBySpecificId(broadcasterId, this) : null;
 		if (ircChannel) {
-			ircReader.say(ircChannel.Name, Platform.trimMessage(message, this.Message_Limit), options.replyTo ?? null);
+			await ircReader.say(ircChannel.Name, Platform.trimMessage(message, this.Message_Limit), options.replyTo ?? null);
 			return;
 		}
 

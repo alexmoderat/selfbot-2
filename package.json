@@ -6,6 +6,7 @@
   "description": "alexmoderat's Twitch bot, built in the style and structure of Supibot",
   "dependencies": {
     "@jprochazk/roll-dice": "^0.4.2",
+    "@kararty/dank-twitch-irc": "^4.6.0",
     "chrono-node": "^2.10.1",
     "cron": "^4.4.0",
     "express": "^5.2.1",
@@ -33,7 +34,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --enable-experimental-regexp-engine --test-reporter=spec --test \"tests/**/*.test.ts\"",
     "check": "tsc --noEmit --incremental false && yarn test",
-    "init-database": "node --env-file=.env ./init/script.ts",
+    "init-database": "node --env-file=.env ./init/script.ts"
   },
   "main": "master.ts",
   "author": "alexmoderat",
