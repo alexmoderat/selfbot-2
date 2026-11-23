@@ -90,8 +90,22 @@ export const resolveRefreshToken = (envToken: string, stored: StoredRefreshToken
 	(stored && stored.source === envToken) ? stored.current : envToken
 );
 
+/**
+ * Fester User-Token (TWITCH_USER_TOKEN): manche Tokens laufen nie ab (expires_in 0 bei /oauth2/validate) und haben
+ * keinen Refresh-Token. Dann gehoert der Token zu der App mit TWITCH_USER_CLIENT_ID - Helix verlangt die passende
+ * Client-ID im Header. Ohne TWITCH_USER_TOKEN gilt der Refresh-Ablauf unten.
+ */
+export const hasStaticUserToken = () => Boolean(process.env.TWITCH_USER_TOKEN);
+export const getUserClientId = (): string | undefined => (
+	(hasStaticUserToken()) ? process.env.TWITCH_USER_CLIENT_ID ?? process.env.TWITCH_CLIENT_ID : process.env.TWITCH_CLIENT_ID
+);
+
 let userTokenPromise: Promise<string> | null = null;
 export const getUserToken = async (): Promise<string> => {
+	if (process.env.TWITCH_USER_TOKEN) {
+		return process.env.TWITCH_USER_TOKEN;
+	}
+
 	const cached = await core.Cache.getByPrefix(USER_TOKEN_KEY) as string | null;
 	if (cached) {
 		return cached;
@@ -127,6 +141,10 @@ export const storeBotRefreshToken = async (refreshToken: string) => {
 
 /** Nach 401 von Helix: Token verwerfen, beim naechsten Aufruf wird neu geholt */
 export const invalidateUserToken = async () => {
+	if (hasStaticUserToken()) {
+		return;
+	}
+
 	await core.Cache.setByPrefix(USER_TOKEN_KEY, null, { expiry: 1 });
 };
 

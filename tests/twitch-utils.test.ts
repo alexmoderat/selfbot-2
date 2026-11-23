@@ -28,3 +28,27 @@ describe("Chat-Events", () => {
 		assert.equal(stripReplyMention("@someone ?ping", false), "@someone ?ping");
 	});
 });
+
+describe("Fester User-Token", () => {
+	it("TWITCH_USER_TOKEN gewinnt, Client-ID kommt aus TWITCH_USER_CLIENT_ID", async () => {
+		const { getUserToken, getUserClientId, hasStaticUserToken } = await import("../platforms/twitch-utils.ts");
+		const before = { ...process.env };
+		try {
+			delete process.env.TWITCH_USER_TOKEN;
+			process.env.TWITCH_CLIENT_ID = "app";
+			assert.equal(hasStaticUserToken(), false);
+			assert.equal(getUserClientId(), "app");
+
+			process.env.TWITCH_USER_TOKEN = "tok";
+			process.env.TWITCH_USER_CLIENT_ID = "other";
+			assert.equal(await getUserToken(), "tok");
+			assert.equal(getUserClientId(), "other");
+
+			delete process.env.TWITCH_USER_CLIENT_ID;
+			assert.equal(getUserClientId(), "app");
+		}
+		finally {
+			process.env = before;
+		}
+	});
+});

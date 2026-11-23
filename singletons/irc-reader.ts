@@ -79,6 +79,8 @@ export const toChatNotificationEvent = (msg: UsernoticeMessage): ChatNotificatio
 
 class IrcReader {
 	#client: ChatClient | null = null;
+	/** Gewuenschte Channels: join() kommt vor dem Start (Token wird asynchron geholt), also merken und beim Start nachholen */
+	readonly #wanted = new Set<string>();
 	#refreshTimer: NodeJS.Timeout | null = null;
 
 	async start (nick: string, handlers: IrcHandlers) {
@@ -104,10 +106,13 @@ class IrcReader {
 			}
 		});
 		client.on("error", (e: Error) => console.warn("[irc] Fehler", e.message));
-		client.on("ready", () => console.log(`[irc] Verbunden als ${nick}, ${client.wantedChannels.size} Channel(s)`));
+		client.on("ready", () => console.log(`[irc] Verbunden als ${nick}`));
 
 		this.#client = client;
 		client.connect();
+		for (const login of this.#wanted) {
+			this.join(login);
+		}
 
 		// Neue Verbindungen (Reconnect) lesen das Passwort aus der geteilten Konfiguration: Token aktuell halten
 		this.#refreshTimer = setInterval(() => {
@@ -120,10 +125,12 @@ class IrcReader {
 
 	/** Channel mitlesen (Login ohne #); doppelte Aufrufe sind harmlos */
 	join (login: string) {
+		this.#wanted.add(login.toLowerCase());
 		void this.#client?.join(login.toLowerCase()).catch((e: unknown) => console.warn(`[irc] Join ${login} fehlgeschlagen`, e));
 	}
 
 	part (login: string) {
+		this.#wanted.delete(login.toLowerCase());
 		void this.#client?.part(login.toLowerCase()).catch((e: unknown) => console.warn(`[irc] Part ${login} fehlgeschlagen`, e));
 	}
 

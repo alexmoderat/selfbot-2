@@ -1,4 +1,6 @@
 import { createServer } from "node:http";
+import { ircReader } from "../singletons/irc-reader.ts";
+import { pubsub } from "../singletons/pubsub.ts";
 
 // Interne API wie Supibots api/index.ts - nur 127.0.0.1, fuer Website/Statusseite (Block 9).
 type ApiResult = { statusCode: number; data: unknown; };
@@ -7,7 +9,7 @@ type Handler = (url: URL) => ApiResult | Promise<ApiResult>;
 const routes: Record<string, Handler> = {
 	"/health": () => ({
 		statusCode: 200,
-		data: { status: "ok", uptime: process.uptime() }
+		data: { status: "ok", uptime: process.uptime(), irc: ircReader.status(), pubsub: pubsub.status() }
 	}),
 	"/command/list": () => ({
 		statusCode: 200,
