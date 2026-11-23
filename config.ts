@@ -65,7 +65,11 @@ const configSchema = z.object({
 		// Moderation (Sekunden): wie lange ein Treffer als Wiederholung zaehlt, laengster Timeout (Twitch: 14 Tage),
 		// wie lange letzte Nachrichten eines Users im Speicher bleiben
 		// IRC: Channels je Verbindung (Standard 25; die Bibliothek legt bei Bedarf weitere Verbindungen an)
-		irc: z.object({ maxChannelsPerConnection: z.int().positive() }).default({ maxChannelsPerConnection: 25 }),
+		irc: z.object({
+			maxChannelsPerConnection: z.int().positive(),
+			// Twitch-Limits fuer Joins und Nachrichten: default (20 Joins/10 s), knownBot, verifiedBot - nur verifizierte Bots duerfen verifiedBot
+			rateLimits: z.enum(["default", "knownBot", "verifiedBot"])
+		}).default({ maxChannelsPerConnection: 25, rateLimits: "default" }),
 		// Timer: kleinstes erlaubtes Intervall in Sekunden (Standard 300 = 5 min; fuer Tests z. B. 1 setzen)
 		timers: z.object({ minIntervalSeconds: z.int().positive() }).default({ minIntervalSeconds: 300 }),
 		moderation: z.object({

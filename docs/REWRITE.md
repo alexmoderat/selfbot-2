@@ -56,5 +56,5 @@ Moderations-Banphrases mit Active/Online/Offline/Titel-Stichworte/Incremental/Si
 Watch-Streaks). Beim Umstieg: alten Bot stoppen, dann `yarn migrate-live --apply --reset --mode keep` (holt den neuesten Stand
 und uebernimmt die Modes), danach pm2 umstellen. Gehen dabei nur case-only-Duplikate verloren (MariaDB-Collation), ist das erwartet.
 
-**Offen:** Fake-Live-Erkennung, `modleaderboard`, `botcheck`, Rest der Nicht-Moderations-Commands aus dem alten selfbot,
+**Offen:** (Fake-Live ist seit 23.11.2026 portiert; Umstieg siehe docs/CUTOVER.md), `modleaderboard`, `botcheck`, Rest der Nicht-Moderations-Commands aus dem alten selfbot,
 Datenuebernahme (`scripts/migrate-from-v1.ts`), Umstieg.

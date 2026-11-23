@@ -28,7 +28,8 @@
 			"minIntervalSeconds": 300
 		},
 		"irc": {
-			"maxChannelsPerConnection": 25
+			"maxChannelsPerConnection": 25,
+			"rateLimits": "default"
 		}
 	},
 	"api": {

@@ -93,7 +93,7 @@ class IrcReader {
 		const client = new ChatClient({
 			username: nick.toLowerCase(),
 			password: `oauth:${token}`,
-			rateLimits: "verifiedBot",
+			rateLimits: getConfig().values.irc.rateLimits,
 			// Mehrere IRC-Verbindungen statt einer grossen: fookstee/drapsnatt liegen bei etwa 24-27 Channels je Verbindung
 			maxChannelCountPerConnection: getConfig().values.irc.maxChannelsPerConnection,
 			ignoreUnhandledPromiseRejections: true
