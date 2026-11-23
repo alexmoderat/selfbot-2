@@ -1,5 +1,4 @@
 import { defineChatModule } from "../../classes/chat-module.ts";
-import { isBanEvader, isSuspicious } from "../../singletons/low-trust-state.ts";
 import { getConfig } from "../../config.ts";
 import { deobfuscate, getLinkSpamReason, isTrustedSender, rolesFromBadges } from "../../utils/text-analysis.ts";
 import { formatBanphraseReason, localizeViewbotReason } from "../../utils/ban-reason.ts";
@@ -37,8 +36,8 @@ export default defineChatModule({
 			}
 
 			const roles = rolesFromBadges(user.Name, data.badges);
-			const evader = isBanEvader(userId);
-			const suspicious = isSuspicious(userId);
+			const evader = sb.modules.moderation.lowTrust.isBanEvader(userId);
+			const suspicious = sb.modules.moderation.lowTrust.isSuspicious(userId);
 			const trusted = isTrustedSender(roles);
 
 			const lowerMessage = deobfuscate(message.toLowerCase());
