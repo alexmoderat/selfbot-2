@@ -75,7 +75,7 @@ export class User extends Template {
 
 			const row = await core.Query.getRecordset<UserRow | undefined>(rs => rs
 				.select("*")
-				.from("selfbot_core", "User_Alias")
+				.from("selfbot2_core", "User_Alias")
 				.where("Name = %s", name)
 				.single()
 			);
@@ -91,7 +91,7 @@ export class User extends Template {
 
 		const row = await core.Query.getRecordset<UserRow | undefined>(rs => rs
 			.select("*")
-			.from("selfbot_core", "User_Alias")
+			.from("selfbot2_core", "User_Alias")
 			.where("ID = %n", identifier)
 			.single()
 		);
@@ -99,7 +99,7 @@ export class User extends Template {
 		return (row) ? User.#store(row) : null;
 	}
 
-	/** Bekannter User per Twitch-ID (z. B. aus selfbot_chat_line.Platform_ID) */
+	/** Bekannter User per Twitch-ID (z. B. aus selfbot2_chat_line.Platform_ID) */
 	static async getByTwitchId (twitchId: string): Promise<User | null> {
 		for (const user of User.data.values()) {
 			if (user.Twitch_ID === twitchId) {
@@ -109,41 +109,12 @@ export class User extends Template {
 
 		const row = await core.Query.getRecordset<UserRow | undefined>(rs => rs
 			.select("*")
-			.from("selfbot_core", "User_Alias")
+			.from("selfbot2_core", "User_Alias")
 			.where("Twitch_ID = %s", twitchId)
 			.single()
 		);
 
 		return (row) ? User.#store(row) : null;
-	}
-
-	/**
-	 * Kick-Nutzer (eigene Zuordnungstabelle, User_Alias bleibt Twitch-Form): per Kick-ID wiedererkannt, auch nach
-	 * Umbenennung. Neu und der Name ist schon vergeben -> "name@kick", gleicher Name heisst nicht gleiche Person
-	 */
-	static async getOrCreateKick (kickId: string, kickName: string): Promise<User> {
-		const name = User.normalizeUsername(kickName);
-		const link = await core.Query.getRecordset<{ User_Alias: number; Kick_Name: string; } | undefined>(rs => rs
-			.select("User_Alias", "Kick_Name")
-			.from("selfbot_core", "User_Alias_Kick")
-			.where("Kick_ID = %s", kickId)
-			.single()
-		);
-
-		if (link) {
-			const linked = await User.get(link.User_Alias);
-			if (linked) {
-				if (link.Kick_Name !== name) {
-					await core.Query.raw(`UPDATE selfbot_core.User_Alias_Kick SET Kick_Name = '${core.Query.escapeString(name)}' WHERE User_Alias = ${link.User_Alias}`);
-				}
-				return linked;
-			}
-		}
-
-		const candidate = (await User.get(name)) ? kickUserName(name) : name;
-		const user = await User.getOrCreate(candidate);
-		await core.Query.raw(`INSERT INTO selfbot_core.User_Alias_Kick (User_Alias, Kick_ID, Kick_Name) VALUES (${user.ID}, '${core.Query.escapeString(kickId)}', '${core.Query.escapeString(name)}') ON DUPLICATE KEY UPDATE Kick_ID = VALUES(Kick_ID), Kick_Name = VALUES(Kick_Name)`);
-		return user;
 	}
 
 	/** Holt oder legt einen User an - fuer jeden, der im Chat schreibt */
@@ -173,14 +144,14 @@ export class User extends Template {
 			// Gleiche Twitch-ID unter altem Namen -> umbenannt, Datensatz uebernehmen
 			const renamed = await core.Query.getRecordset<UserRow | undefined>(rs => rs
 				.select("*")
-				.from("selfbot_core", "User_Alias")
+				.from("selfbot2_core", "User_Alias")
 				.where("Twitch_ID = %s", options.twitchId as string)
 				.single()
 			);
 
 			if (renamed) {
 				User.data.delete(renamed.Name);
-				const row = await core.Query.getRow("selfbot_core", "User_Alias");
+				const row = await core.Query.getRow("selfbot2_core", "User_Alias");
 				await row.load(renamed.ID);
 				row.setValues({ Name: name });
 				await row.save({ skipLoad: true });
@@ -189,7 +160,7 @@ export class User extends Template {
 			}
 		}
 
-		const row = await core.Query.getRow<UserRow>("selfbot_core", "User_Alias");
+		const row = await core.Query.getRow<UserRow>("selfbot2_core", "User_Alias");
 		row.setValues({
 			Name: name,
 			Twitch_ID: options.twitchId ?? null
@@ -200,7 +171,7 @@ export class User extends Template {
 	}
 
 	static async #updateTwitchId (user: User, twitchId: string) {
-		const row = await core.Query.getRow("selfbot_core", "User_Alias");
+		const row = await core.Query.getRow("selfbot2_core", "User_Alias");
 		await row.load(user.ID);
 		row.setValues({ Twitch_ID: twitchId });
 		await row.save({ skipLoad: true });

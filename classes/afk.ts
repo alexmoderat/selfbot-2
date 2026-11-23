@@ -110,7 +110,7 @@ export class AwayFromKeyboard extends Template {
 	static async loadData () {
 		const data = await core.Query.getRecordset<ConstructorData[]>(rs => rs
 			.select("*")
-			.from("selfbot_core", "AFK")
+			.from("selfbot2_core", "AFK")
 			.where("Active = %b", true)
 		);
 
@@ -134,7 +134,7 @@ export class AwayFromKeyboard extends Template {
 
 		// This should only ever update one row, if everything is working properly.
 		await core.Query.getRecordUpdater(ru => ru
-			.update("selfbot_core", "AFK")
+			.update("selfbot2_core", "AFK")
 			.set("Active", false)
 			.set("Ended", new SupiDate())
 			.where("ID = %n", data.ID)
@@ -177,7 +177,7 @@ export class AwayFromKeyboard extends Template {
 			Interrupted_ID: data.Interrupted_ID ?? null
 		} as const;
 
-		const row = await core.Query.getRow<ConstructorData>("selfbot_core", "AFK");
+		const row = await core.Query.getRow<ConstructorData>("selfbot2_core", "AFK");
 		row.setValues(afkData);
 
 		await row.save({ skipLoad: false });

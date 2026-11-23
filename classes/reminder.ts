@@ -209,7 +209,7 @@ export class Reminder extends Template {
 
 	/** Text nachtraeglich aendern (Dashboard "My reminders", ninou2 07.11.2026: Text anklicken = bearbeiten) */
 	async setText (text: string) {
-		const row = await core.Query.getRow<ConstructorData>("selfbot_core", "Reminder");
+		const row = await core.Query.getRow<ConstructorData>("selfbot2_core", "Reminder");
 		await row.load(this.ID);
 		row.values.Text = text;
 		await row.save({ skipLoad: true });
@@ -232,7 +232,7 @@ export class Reminder extends Template {
 	static async loadData () {
 		const data = await core.Query.getRecordset<ConstructorData[]>(rs => rs
 			.select("*")
-			.from("selfbot_core", "Reminder")
+			.from("selfbot2_core", "Reminder")
 		);
 
 		const threshold = new SupiDate().addYears(10).valueOf();
@@ -285,7 +285,7 @@ export class Reminder extends Template {
 			}
 		}
 
-		const row = await core.Query.getRow<ConstructorData>("selfbot_core", "Reminder");
+		const row = await core.Query.getRow<ConstructorData>("selfbot2_core", "Reminder");
 		row.setValues({
 			User_From: data.User_From,
 			User_To: data.User_To,
@@ -440,14 +440,14 @@ export class Reminder extends Template {
 		const [incomingData, outgoingData] = await Promise.all([
 			core.Query.getRecordset<Item[]>(rs => rs
 				.select("Private_Message")
-				.from("selfbot_core", "Reminder")
+				.from("selfbot2_core", "Reminder")
 				.where("(Type = %s AND Schedule IS NULL) OR (Type = %s AND Schedule IS NOT NULL)", "Reminder", "Deferred")
 				.where("User_From IS NOT NULL") // Do not count system reminders
 				.where("User_To = %n", userTo)
 			),
 			core.Query.getRecordset<Item[]>(rs => rs
 				.select("Private_Message")
-				.from("selfbot_core", "Reminder")
+				.from("selfbot2_core", "Reminder")
 				.where("Schedule IS NULL")
 				.where("(Type = %s AND Schedule IS NULL) OR (Type = %s AND Schedule IS NOT NULL)", "Reminder", "Deferred")
 				.where("User_From = %n", userFrom)
@@ -476,7 +476,7 @@ export class Reminder extends Template {
 			const [scheduledIncoming, scheduledOutgoing] = await Promise.all([
 				core.Query.getRecordset<number | undefined>(rs => rs
 					.select("COUNT(*) AS Count")
-					.from("selfbot_core", "Reminder")
+					.from("selfbot2_core", "Reminder")
 					.where("Schedule IS NOT NULL")
 					.where("User_To = %n", userTo)
 					.where("Type <> %s", "Deferred")
@@ -489,7 +489,7 @@ export class Reminder extends Template {
 				),
 				core.Query.getRecordset<number | undefined>(rs => rs
 					.select("COUNT(*) AS Count")
-					.from("selfbot_core", "Reminder")
+					.from("selfbot2_core", "Reminder")
 					.where("Schedule IS NOT NULL")
 					.where("User_From = %n", userFrom)
 					.where("Type <> %s", "Deferred")
@@ -513,7 +513,7 @@ export class Reminder extends Template {
 		if (type === "Pingme") {
 			const existingPingmeReminderID = await core.Query.getRecordset<number | undefined>(rs => rs
 				.select("ID")
-				.from("selfbot_core", "Reminder")
+				.from("selfbot2_core", "Reminder")
 				.where("Type = %s", "Pingme")
 				.where("User_From = %n", userFrom)
 				.where("User_To = %n", userTo)
@@ -565,11 +565,11 @@ export class Reminder extends Template {
 	static async #remove (ID: Reminder["ID"], options: { cancelled?: boolean; permanent?: boolean; } = {}) {
 		const { cancelled, permanent } = options;
 		if (permanent) {
-			const row = await core.Query.getRow<ConstructorData>("selfbot_core", "Reminder");
+			const row = await core.Query.getRow<ConstructorData>("selfbot2_core", "Reminder");
 			await row.load(ID, true);
 
 			if (row.loaded) {
-				const historyRow = await core.Query.getRow<HistoryConstructorData>("selfbot_core", "Reminder_History");
+				const historyRow = await core.Query.getRow<HistoryConstructorData>("selfbot2_core", "Reminder_History");
 				historyRow.setValues({
 					ID,
 					User_From: row.values.User_From,

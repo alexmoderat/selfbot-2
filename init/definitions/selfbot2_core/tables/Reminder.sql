@@ -1,4 +1,4 @@
-CREATE TABLE IF NOT EXISTS `selfbot_core`.`Reminder` (
+CREATE TABLE IF NOT EXISTS `selfbot2_core`.`Reminder` (
   `ID` INT(10) UNSIGNED NOT NULL AUTO_INCREMENT,
   `User_From` INT(10) UNSIGNED NULL COMMENT 'A null value signifies a system reminder',
   `User_To` INT(10) UNSIGNED NOT NULL,
@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS `selfbot_core`.`Reminder` (
   KEY `FK_Reminder_Channel` (`Channel`),
   KEY `FK_Reminder_User_Alias` (`User_To`),
   KEY `Schedule_Lookup` (`Schedule`),
-  CONSTRAINT `FK_Reminder_Channel` FOREIGN KEY (`Channel`) REFERENCES `selfbot_core`.`Channel` (`ID`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `FK_Reminder_User_Alias` FOREIGN KEY (`User_To`) REFERENCES `selfbot_core`.`User_Alias` (`ID`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `Reminder_User_Alias_From` FOREIGN KEY (`User_From`) REFERENCES `selfbot_core`.`User_Alias` (`ID`) ON DELETE CASCADE ON UPDATE CASCADE
+  CONSTRAINT `FK_Reminder_Channel` FOREIGN KEY (`Channel`) REFERENCES `selfbot2_core`.`Channel` (`ID`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `FK_Reminder_User_Alias` FOREIGN KEY (`User_To`) REFERENCES `selfbot2_core`.`User_Alias` (`ID`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `Reminder_User_Alias_From` FOREIGN KEY (`User_From`) REFERENCES `selfbot2_core`.`User_Alias` (`ID`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

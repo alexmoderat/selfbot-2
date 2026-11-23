@@ -17,8 +17,6 @@ import { Filter } from "./classes/filter.ts";
 import { Reminder } from "./classes/reminder.ts";
 import { User } from "./classes/user.ts";
 import { Platform } from "./platforms/template.ts";
-import { chatLogger } from "./singletons/chat-logger.ts";
-import { startWebServer } from "./web/index.ts";
 
 type ModuleListConfig = {
 	disableAll: boolean;
@@ -86,7 +84,7 @@ if (!REDIS_HOST) {
 
 globalThis.core = {
 	Got: supiCore.GotRegistry.fromDefinitions(gotDefinitions),
-	// Eigene Redis-DB, damit sich Schluessel nicht mit sb-v2/pajbot ueberschneiden
+	// Eigene Redis-DB (10), damit sich Schluessel nicht mit dem alten selfbot (9) ueberschneiden
 	Cache: new supiCore.Cache({ host: REDIS_HOST, db: Number(REDIS_DB ?? 0) }),
 	Query: new supiCore.Query({
 		user: MARIA_USER,
@@ -136,18 +134,7 @@ for (const platform of Platform.list) {
 	console.timeEnd(`Platform connect: ${platform.name}`);
 }
 
-chatLogger.start();
-
-// Web (Block 9): OAuth, Dashboard, Status, /v1 - nur mit WEB_PORT
-if (process.env.WEB_PORT) {
-	startWebServer(Number(process.env.WEB_PORT));
-}
-
-// pm2 stoppt mit SIGINT: Gepuffertes noch schreiben (bis zu einer Minute Zeilen, fuenf Minuten Meta)
-process.once("SIGINT", () => {
-	void chatLogger.flush().finally(() => process.exit(0));
-	setTimeout(() => process.exit(0), 1500).unref();
-});
+process.once("SIGINT", () => process.exit(0));
 
 const crons = filterModuleDefinitions<CronDefinition>(cronDefinitions, i => i.name, config.modules.crons);
 sb.Crons = crons.map(i => new CronWrapper(i));

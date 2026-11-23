@@ -1,4 +1,4 @@
-CREATE TABLE IF NOT EXISTS `selfbot_core`.`Command_Execution` (
+CREATE TABLE IF NOT EXISTS `selfbot2_core`.`Command_Execution` (
 	`ID` INT(10) UNSIGNED NOT NULL AUTO_INCREMENT,
 	`User_Alias` INT(10) UNSIGNED NOT NULL,
 	`Command` VARCHAR(50) NOT NULL COLLATE 'utf8mb4_general_ci',

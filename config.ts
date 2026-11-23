@@ -40,28 +40,9 @@ const netPlatformSchema = z.object({
 	})
 });
 
-const kickPlatformSchema = z.object({
-	ID: z.int().positive(),
-	type: z.literal("kick"),
-	active: z.boolean(),
-	selfName: z.string(),
-	selfId: z.string(),
-	messageLimit: z.int().positive(),
-	platform: z.object({
-		// Lokaler HTTP-Server fuer Kick-Webhooks; die oeffentliche Adresse wird in der Kick-App eingetragen
-		webhook: z.object({
-			port: z.int().positive()
-		}),
-		dedupeWindow: z.int().positive(),
-		// Erlaubte eingebaute Commands (Namen), null = alle - viele Commands sprechen nur Twitch
-		commandWhitelist: z.array(z.string()).nullable()
-	})
-});
-
-export const platformConfigSchema = z.discriminatedUnion("type", [twitchPlatformSchema, kickPlatformSchema, netPlatformSchema]);
+export const platformConfigSchema = z.discriminatedUnion("type", [twitchPlatformSchema, netPlatformSchema]);
 export type PlatformConfig = z.infer<typeof platformConfigSchema>;
 export type TwitchPlatformConfig = z.infer<typeof twitchPlatformSchema>;
-export type KickPlatformConfig = z.infer<typeof kickPlatformSchema>;
 export type NetPlatformConfig = z.infer<typeof netPlatformSchema>;
 
 const configSchema = z.object({

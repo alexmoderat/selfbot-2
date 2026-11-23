@@ -65,28 +65,6 @@
 			}
 		},
 		{
-			"ID": 2,
-			"type": "kick",
-			"active": false,
-			"selfName": "",
-			"selfId": "",
-			"messageLimit": 500,
-			"platform": {
-				"webhook": {
-					"port": 11181
-				},
-				"dedupeWindow": 600000,
-				"commandWhitelist": [
-					"ping",
-					"help",
-					"8ball",
-					"roll",
-					"pyramid",
-					"kickjoin"
-				]
-			}
-		},
-		{
 			"ID": 99,
 			"type": "net",
 			"active": true,

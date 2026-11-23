@@ -63,8 +63,7 @@ export abstract class Platform<T extends PlatformConfig = PlatformConfig> {
 	 */
 	async handleCommand (request: CommandRequest): Promise<boolean> {
 		const { Command } = await import("../classes/command.ts");
-		const { parseInvocation, isAltPrefixOwnedElsewhere } = await import("../utils/invocation.ts");
-		const { getConfig } = await import("../config.ts");
+		const { parseInvocation } = await import("../utils/invocation.ts");
 
 		const prefix = await Command.getPrefix(request.channel);
 		const isNoPrefix = (invocation: string) => Boolean(Command.get(invocation)?.Flags.includes("no-prefix"));
@@ -77,27 +76,11 @@ export abstract class Platform<T extends PlatformConfig = PlatformConfig> {
 			return false;
 		}
 
-		// Kein eingebautes Command (oder "!wort" ohne no-prefix-Command)? Dann die Custom Commands des Channels (aus sb-v2)
-		let custom = null;
-		if (request.channel && (parsed.altOnly || !Command.get(parsed.invocation))) {
-			const { resolve } = await import("../singletons/custom-commands.ts");
-			custom = await resolve(request.channel, parsed.invocation).catch(() => null);
-		}
-
-		const { values } = getConfig();
-		const { getUtilityInvocations } = await import("../utils/command-listing.ts");
-		// Nur eingebaute Commands des utility-bots - Custom Commands fuehrt er nicht aus (kein Resolver), die gehoeren dem
-		// selfbot (27.10.2026: vorher blieb bei vorhandenem Custom Command in utility-Channels jeder still)
-		const utilityKnows = (invocation: string) => getUtilityInvocations(values.otherBotCommandsDir).has(invocation);
-		// utility-bot gibt es nur auf Twitch - ein gleichnamiger Kick-Channel ist ein anderer Channel
-		const utilityChannelName = (this.name === "twitch") ? request.channel?.Name ?? null : null;
-		if (isAltPrefixOwnedElsewhere(parsed, utilityChannelName, values.utilityChannels, utilityKnows)) {
+		// "!wort" ohne no-prefix-Command ist kein Command
+		if (parsed.altOnly && !Command.get(parsed.invocation)) {
 			return false;
 		}
-		if (parsed.altOnly && !custom) {
-			return false;
-		}
-		const builtIn = (custom) ? null : Command.get(parsed.invocation);
+		const builtIn = Command.get(parsed.invocation);
 		if (builtIn && !this.isCommandAllowed(builtIn.Name)) {
 			return false;
 		}
@@ -109,7 +92,7 @@ export abstract class Platform<T extends PlatformConfig = PlatformConfig> {
 			channel: request.channel,
 			platform: this,
 			platformSpecificData: request.platformSpecificData,
-			options: { privateMessage: !request.channel, usedPrefix: parsed.usedPrefix, command: custom ?? undefined }
+			options: { privateMessage: !request.channel, usedPrefix: parsed.usedPrefix }
 		});
 
 		if (!result.reply) {
@@ -139,10 +122,6 @@ export abstract class Platform<T extends PlatformConfig = PlatformConfig> {
 		if (config.type === "twitch") {
 			const { TwitchPlatform } = await import("./twitch.ts");
 			platform = new TwitchPlatform(config);
-		}
-		else if (config.type === "kick") {
-			const { KickPlatform } = await import("./kick.ts");
-			platform = new KickPlatform(config);
 		}
 		else {
 			const { NetPlatform } = await import("./net.ts");

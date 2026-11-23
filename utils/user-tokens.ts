@@ -102,7 +102,7 @@ export const validateToken = async (accessToken: string) => {
 };
 
 export const saveToken = async (login: string, userId: string | null, token: TokenResponse) => {
-	const row = await core.Query.getRow("selfbot_data", "User_Token");
+	const row = await core.Query.getRow("selfbot2_data", "User_Token");
 	await row.load(login.toLowerCase(), true);
 	if (!row.loaded) {
 		row.setValues({ Login: login.toLowerCase() });
@@ -118,7 +118,7 @@ export const saveToken = async (login: string, userId: string | null, token: Tok
 
 export const getToken = async (login: string) => await core.Query.getRecordset<TokenRow | undefined>(rs => rs
 	.select("Login", "User_ID", "Access_Token", "Refresh_Token", "Expires")
-	.from("selfbot_data", "User_Token")
+	.from("selfbot2_data", "User_Token")
 	.where("Login = %s", login.toLowerCase())
 	.single()
 );

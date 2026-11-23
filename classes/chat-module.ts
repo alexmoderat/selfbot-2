@@ -3,7 +3,6 @@ import type { Channel } from "./channel.ts";
 import type { User } from "./user.ts";
 import type { Platform } from "../platforms/template.ts";
 import type { TwitchMessageData } from "../platforms/twitch-utils.ts";
-import type { PubSubEventName } from "../singletons/pubsub.ts";
 
 // Wie Supibots classes/chat-module.ts: Module reagieren auf Plattform-Events.
 // scope "global" = ueberall aktiv, scope "channel" = nur in Channels mit Eintrag in Channel_Chat_Module.
@@ -30,17 +29,6 @@ export type ChatModuleEventMap = {
 	follow: EventBase & { userId: string; userName: string; userDisplayName: string; };
 	/** Zustand des Channels: gesperrt (Abo widerrufen), Bot gebannt, Feature-Sperre (sb-v2: NOTICE msg-ids) */
 	channelState: EventBase & { msgId: string; text: string; };
-} & {
-	// Rohe Hermes/PubSub-Nachrichten ("raw" fuer alle) und benannte Arten (modAction, automodQueue, ...)
-	[E in "raw" | PubSubEventName]: PubSubEvent;
-};
-export type PubSubEvent = {
-	platform: Platform;
-	/** null bei Themen ohne Channel (chatrooms-user-v1) oder Channels, die der Bot nicht kennt */
-	channel: Channel | null;
-	topic: string;
-	broadcasterId: string;
-	payload: unknown;
 };
 export type ChatModuleEventName = keyof ChatModuleEventMap;
 type ChannelEventName = "message" | "online" | "offline" | "usernotice" | "userJoin" | "follow" | "channelState";
@@ -125,7 +113,7 @@ export class ChatModuleManager {
 
 		const rows = await core.Query.getRecordset<AttachmentRow[]>(rs => rs
 			.select("Channel", "Chat_Module", "Specific_Arguments")
-			.from("selfbot_core", "Channel_Chat_Module")
+			.from("selfbot2_core", "Channel_Chat_Module")
 			.where("Chat_Module IN %s+", names)
 		);
 
@@ -157,11 +145,6 @@ export class ChatModuleManager {
 
 	/** Chat-Events haben immer einen Channel */
 	dispatch<E extends ChannelEventName> (event: E, context: ChatModuleEventMap[E]) {
-		this.#dispatch(event, context, context.channel);
-	}
-
-	/** PubSub-Events: ohne Channel nur an globale Module */
-	dispatchPubSub (event: "raw" | PubSubEventName, context: PubSubEvent) {
 		this.#dispatch(event, context, context.channel);
 	}
 

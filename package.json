@@ -1,5 +1,5 @@
 {
-  "name": "selfbot",
+  "name": "selfbot-next",
   "version": "0.1.0",
   "type": "module",
   "private": true,
@@ -34,7 +34,6 @@
     "test": "node --enable-experimental-regexp-engine --test-reporter=spec --test \"tests/**/*.test.ts\"",
     "check": "tsc --noEmit --incremental false && yarn test",
     "init-database": "node --env-file=.env ./init/script.ts",
-    "migrate-sbv2": "node --env-file=.env ./init/migrate-sbv2.ts"
   },
   "main": "master.ts",
   "author": "alexmoderat",

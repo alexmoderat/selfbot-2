@@ -1,4 +1,4 @@
-CREATE TABLE IF NOT EXISTS `selfbot_core`.`User_Alias` (
+CREATE TABLE IF NOT EXISTS `selfbot2_core`.`User_Alias` (
 	`ID` INT(10) UNSIGNED NOT NULL AUTO_INCREMENT,
 	`Name` VARCHAR(100) NOT NULL COLLATE 'utf8mb4_general_ci',
 	`Twitch_ID` VARCHAR(64) NULL DEFAULT NULL COLLATE 'utf8mb4_general_ci',

@@ -74,17 +74,17 @@ export const callAdmin = async (method: "POST" | "DELETE", ids: readonly string[
 
 export const getExtras = async () => await core.Query.getRecordset<string[]>(rs => rs
 	.select("Channel_Name")
-	.from("selfbot_data", "Justlog_Extra")
+	.from("selfbot2_data", "Justlog_Extra")
 	.orderBy("Channel_Name ASC")
 	.flat("Channel_Name")
 );
 
 export const addExtra = async (channel: string) => {
-	await core.Query.raw(`INSERT IGNORE INTO selfbot_data.Justlog_Extra (Channel_Name) VALUES ('${core.Query.escapeString(channel)}')`);
+	await core.Query.raw(`INSERT IGNORE INTO selfbot2_data.Justlog_Extra (Channel_Name) VALUES ('${core.Query.escapeString(channel)}')`);
 };
 
 /** true, wenn es einen Eintrag gab */
 export const removeExtra = async (channel: string) => {
-	const result = await core.Query.raw(`DELETE FROM selfbot_data.Justlog_Extra WHERE Channel_Name = '${core.Query.escapeString(channel)}'`) as { affectedRows?: number; };
+	const result = await core.Query.raw(`DELETE FROM selfbot2_data.Justlog_Extra WHERE Channel_Name = '${core.Query.escapeString(channel)}'`) as { affectedRows?: number; };
 	return Number(result.affectedRows ?? 0) > 0;
 };

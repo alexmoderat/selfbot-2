@@ -39,7 +39,7 @@ export class Channel extends Template {
 	// Wie Supibot: Links in Antworten erlaubt? (Supibots Pajbot-API-Pruefung bewusst weggelassen:
 	// der Bot ist fast ueberall Mod, Pajbot bestraft Mods nicht - alexmoderat, 23.10.2026)
 	readonly Links_Allowed: boolean;
-	/** Wie Supibot: "Lines" = jede Nachricht in selfbot_chat_line.<channel>, "Meta" = Message_Meta_User_Alias */
+	/** Wie Supibot: "Lines" = jede Nachricht in selfbot2_chat_line.<channel>, "Meta" = Message_Meta_User_Alias */
 	readonly Logging: Set<LoggingType>;
 
 	static readonly data = new Map<number, Channel>();
@@ -56,7 +56,7 @@ export class Channel extends Template {
 		this.Logging = parseLogging(data.Logging);
 	}
 
-	/** Tabellenname in selfbot_chat_line (wie Supibots getDatabaseName, nur Twitch) */
+	/** Tabellenname in selfbot2_chat_line (wie Supibots getDatabaseName, nur Twitch) */
 	getDatabaseName () {
 		return this.Name;
 	}
@@ -93,7 +93,7 @@ export class Channel extends Template {
 	}
 
 	async saveProperty (property: "Mode" | "Name" | "Description", value: string | null) {
-		const row = await core.Query.getRow("selfbot_core", "Channel");
+		const row = await core.Query.getRow("selfbot2_core", "Channel");
 		await row.load(this.ID);
 		row.setValues({ [property]: value });
 		await row.save({ skipLoad: true });
@@ -105,8 +105,8 @@ export class Channel extends Template {
 			// Wie Supibots fixChannelRename: die Log-Tabelle wandert mit
 			const oldName = this.Name;
 			this.Name = value as string;
-			if (oldName !== this.Name && await core.Query.isTablePresent("selfbot_chat_line", oldName)) {
-				await core.Query.raw(`RENAME TABLE selfbot_chat_line.\`${oldName}\` TO selfbot_chat_line.\`${this.Name}\``);
+			if (oldName !== this.Name && await core.Query.isTablePresent("selfbot2_chat_line", oldName)) {
+				await core.Query.raw(`RENAME TABLE selfbot2_chat_line.\`${oldName}\` TO selfbot2_chat_line.\`${this.Name}\``);
 			}
 		}
 		else {
@@ -124,7 +124,7 @@ export class Channel extends Template {
 		const { Platform } = await import("../platforms/template.ts");
 		const rows = await core.Query.getRecordset<ChannelRow[]>(rs => rs
 			.select("ID", "Name", "Platform", "Specific_ID", "Mode", "Description", "Links_Allowed", "Logging")
-			.from("selfbot_core", "Channel")
+			.from("selfbot2_core", "Channel")
 		);
 
 		Channel.data.clear();
@@ -176,7 +176,7 @@ export class Channel extends Template {
 			throw new SupiError({ message: "Channel already exists", args: { name, specificId } });
 		}
 
-		const row = await core.Query.getRow<ChannelRow>("selfbot_core", "Channel");
+		const row = await core.Query.getRow<ChannelRow>("selfbot2_core", "Channel");
 		row.setValues({
 			Name: name.toLowerCase(),
 			Platform: platform.ID,

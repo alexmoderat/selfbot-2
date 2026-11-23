@@ -1,4 +1,4 @@
-CREATE TABLE IF NOT EXISTS `selfbot_core`.`AFK` (
+CREATE TABLE IF NOT EXISTS `selfbot2_core`.`AFK` (
   `ID` INT(10) UNSIGNED NOT NULL AUTO_INCREMENT,
   `User_Alias` INT(10) UNSIGNED NOT NULL COMMENT 'The user who is AFK',
   `Started` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS `selfbot_core`.`AFK` (
   KEY `AFK_Self_Interrupted` (`Interrupted_ID`),
   KEY `AFK_Active_Lookup` (`Active`),
   KEY `AFK_Longest_User_Duration` (`User_Alias`, `Interrupted_ID`, `Duration_MS`),
-  CONSTRAINT `FK_AFK_User_Alias` FOREIGN KEY (`User_Alias`) REFERENCES `selfbot_core`.`User_Alias` (`ID`) ON UPDATE CASCADE ON DELETE CASCADE,
-  CONSTRAINT `Self_Interrupted` FOREIGN KEY (`Interrupted_ID`) REFERENCES `selfbot_core`.`AFK` (`ID`),
+  CONSTRAINT `FK_AFK_User_Alias` FOREIGN KEY (`User_Alias`) REFERENCES `selfbot2_core`.`User_Alias` (`ID`) ON UPDATE CASCADE ON DELETE CASCADE,
+  CONSTRAINT `Self_Interrupted` FOREIGN KEY (`Interrupted_ID`) REFERENCES `selfbot2_core`.`AFK` (`ID`),
   CONSTRAINT `Check_Ended_After_Started` CHECK (`Ended` IS NULL OR `Ended` >= `Started`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

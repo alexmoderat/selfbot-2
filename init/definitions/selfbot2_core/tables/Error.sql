@@ -1,4 +1,4 @@
-CREATE TABLE IF NOT EXISTS `selfbot_core`.`Error` (
+CREATE TABLE IF NOT EXISTS `selfbot2_core`.`Error` (
 	`ID` INT(10) UNSIGNED NOT NULL AUTO_INCREMENT,
 	`Type` VARCHAR(50) NOT NULL COLLATE 'utf8mb4_general_ci',
 	`Origin` ENUM('Internal','External') NULL DEFAULT NULL COLLATE 'utf8mb4_general_ci',

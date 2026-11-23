@@ -195,7 +195,7 @@ export const getDataProperty = async (kind: keyof typeof targets, id: number, pr
 
 	const raw = await core.Query.getRecordset<string | undefined>(rs => rs
 		.select("Value")
-		.from("selfbot_core", target.table)
+		.from("selfbot2_core", target.table)
 		.where(`${target.column} = %n`, id)
 		.where("Property = %s", property)
 		.single()
@@ -220,13 +220,13 @@ export const setDataProperty = async (kind: keyof typeof targets, id: number, pr
 	if (value === null) {
 		await core.Query.getRecordDeleter(rd => rd
 			.delete()
-			.from("selfbot_core", target.table)
+			.from("selfbot2_core", target.table)
 			.where(`${target.column} = %n`, id)
 			.where("Property = %s", property)
 		);
 	}
 	else {
-		const row = await core.Query.getRow("selfbot_core", target.table);
+		const row = await core.Query.getRow("selfbot2_core", target.table);
 		await row.load({ [target.column]: id, Property: property }, true);
 		if (!row.loaded) {
 			row.setValues({ [target.column]: id, Property: property });

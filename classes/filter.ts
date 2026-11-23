@@ -292,7 +292,7 @@ export class Filter {
 
 	async toggle () {
 		this.Active = !this.Active;
-		const row = await core.Query.getRow("selfbot_core", "Filter");
+		const row = await core.Query.getRow("selfbot2_core", "Filter");
 		await row.load(this.ID);
 		row.values.Active = this.Active;
 		await row.save({ skipLoad: true });
@@ -300,7 +300,7 @@ export class Filter {
 
 	/** Zusatzdaten speichern (JSON in der Form der Datenbank) */
 	async saveData (raw: string | null) {
-		const row = await core.Query.getRow("selfbot_core", "Filter");
+		const row = await core.Query.getRow("selfbot2_core", "Filter");
 		await row.load(this.ID);
 		row.values.Data = raw;
 		await row.save({ skipLoad: true });
@@ -314,7 +314,7 @@ export class Filter {
 	static async loadData () {
 		const data = await core.Query.getRecordset<ConstructorData[]>(rs => rs
 			.select("ID", "User_Alias", "Channel", "Command", "Platform", "Invocation", "Type", "Response", "Reason", "Blocked_User", "Active", "Issued_By", "Data")
-			.from("selfbot_core", "Filter")
+			.from("selfbot2_core", "Filter")
 		);
 
 		for (const definition of data) {
@@ -550,7 +550,7 @@ export class Filter {
 			Issued_By: options.Issued_By
 		} as const;
 
-		const row = await core.Query.getRow("selfbot_core", "Filter");
+		const row = await core.Query.getRow("selfbot2_core", "Filter");
 		row.setValues(data);
 		await row.save();
 

@@ -1,4 +1,4 @@
-CREATE TABLE IF NOT EXISTS `selfbot_core`.`Filter` (
+CREATE TABLE IF NOT EXISTS `selfbot2_core`.`Filter` (
 	`ID` INT(10) UNSIGNED NOT NULL AUTO_INCREMENT,
 	`User_Alias` INT(10) UNSIGNED NULL DEFAULT NULL,
 	`Channel` INT(10) UNSIGNED NULL DEFAULT NULL,
@@ -18,10 +18,10 @@ CREATE TABLE IF NOT EXISTS `selfbot_core`.`Filter` (
 	PRIMARY KEY (`ID`) USING BTREE,
 	INDEX `Filter_Command` (`Command`) USING BTREE,
 	INDEX `Active_Lookup` (`Active`) USING BTREE,
-	CONSTRAINT `FK_Filter_Channel` FOREIGN KEY (`Channel`) REFERENCES `selfbot_core`.`Channel` (`ID`) ON UPDATE CASCADE ON DELETE CASCADE,
-	CONSTRAINT `FK_Filter_User_Alias` FOREIGN KEY (`User_Alias`) REFERENCES `selfbot_core`.`User_Alias` (`ID`) ON UPDATE CASCADE ON DELETE CASCADE,
-	CONSTRAINT `FK_Filter_Blocked_User` FOREIGN KEY (`Blocked_User`) REFERENCES `selfbot_core`.`User_Alias` (`ID`) ON UPDATE CASCADE ON DELETE CASCADE,
-	CONSTRAINT `FK_Filter_Issued_By` FOREIGN KEY (`Issued_By`) REFERENCES `selfbot_core`.`User_Alias` (`ID`) ON UPDATE CASCADE ON DELETE CASCADE
+	CONSTRAINT `FK_Filter_Channel` FOREIGN KEY (`Channel`) REFERENCES `selfbot2_core`.`Channel` (`ID`) ON UPDATE CASCADE ON DELETE CASCADE,
+	CONSTRAINT `FK_Filter_User_Alias` FOREIGN KEY (`User_Alias`) REFERENCES `selfbot2_core`.`User_Alias` (`ID`) ON UPDATE CASCADE ON DELETE CASCADE,
+	CONSTRAINT `FK_Filter_Blocked_User` FOREIGN KEY (`Blocked_User`) REFERENCES `selfbot2_core`.`User_Alias` (`ID`) ON UPDATE CASCADE ON DELETE CASCADE,
+	CONSTRAINT `FK_Filter_Issued_By` FOREIGN KEY (`Issued_By`) REFERENCES `selfbot2_core`.`User_Alias` (`ID`) ON UPDATE CASCADE ON DELETE CASCADE
 )
 COMMENT='Supibots Filter: sperrt Kombinationen aus User/Channel/Command (Blacklist, Online-/Offline-only, Cooldown, Arguments, ...)'
 CHARSET=utf8mb4

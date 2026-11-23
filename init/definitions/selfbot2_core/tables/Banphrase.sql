@@ -1,4 +1,4 @@
-CREATE TABLE IF NOT EXISTS `selfbot_core`.`Banphrase` (
+CREATE TABLE IF NOT EXISTS `selfbot2_core`.`Banphrase` (
   `ID` INT(10) UNSIGNED NOT NULL AUTO_INCREMENT,
   `Code` TEXT NOT NULL COMMENT 'Javascript code of a banphrase. Must be a function that takes one argument (the message) and returns a replacement (Replacement), different message altogether (API response, Custom response) or boolean (Denial)',
   `Type` ENUM('Denial','API response','Custom response','Replacement','Inactive') NOT NULL DEFAULT 'Custom response' COMMENT 'API response - triggered when an external banphrase API is hit, will return a pretty string. E.g.: API result = "ResidentSleeper", banphrase returns "zzz"\r\nCustom response - will reply with a completely different message altogether\r\nReplacement - will replace parts of the original message with something more appropriate\r\nDenial - based on the result, the bot will not reply at all\r\nInactive - banphrase not taken into account',
@@ -9,5 +9,5 @@ CREATE TABLE IF NOT EXISTS `selfbot_core`.`Banphrase` (
   PRIMARY KEY (`ID`),
   INDEX `Banphrase_Platform` (`Platform`) USING BTREE,
   KEY `FK_Banphrase_Emote_chat_data.Channel` (`Channel`),
-  CONSTRAINT `FK_Banphrase_Emote_chat_data.Channel` FOREIGN KEY (`Channel`) REFERENCES `selfbot_core`.`Channel` (`ID`) ON DELETE CASCADE ON UPDATE CASCADE
+  CONSTRAINT `FK_Banphrase_Emote_chat_data.Channel` FOREIGN KEY (`Channel`) REFERENCES `selfbot2_core`.`Channel` (`ID`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

@@ -9,7 +9,7 @@ import type { Channel } from "./channel.ts";
 
 // Wie Supibots classes/banphrase.ts: Ausgabe-Filter fuer alles, was der BOT sendet (nicht die
 // Moderations-Banphrases gegen Chatter - die liegen in singletons/moderation-phrases.ts).
-// Regeln stehen als JS-Funktion in selfbot_core.Banphrase.Code. Supibots Pajbot-API-Pruefung und die Regel-Art
+// Regeln stehen als JS-Funktion in selfbot2_core.Banphrase.Code. Supibots Pajbot-API-Pruefung und die Regel-Art
 // "API response" sind bewusst weggelassen (der Bot ist fast ueberall Mod, Pajbot bestraft Mods nicht).
 
 const { values } = getConfig();
@@ -98,7 +98,7 @@ export class Banphrase extends Template {
 	static async loadData () {
 		const data = await core.Query.getRecordset<ConstructorData[]>(rs => rs
 			.select("Banphrase.*")
-			.from("selfbot_core", "Banphrase")
+			.from("selfbot2_core", "Banphrase")
 			.where("Type <> %s", "Inactive")
 			.orderBy("Priority DESC")
 		);

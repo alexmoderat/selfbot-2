@@ -1,7 +1,4 @@
 import { createServer } from "node:http";
-import { pubsub } from "../singletons/pubsub.ts";
-import { getRecent } from "../singletons/event-feed.ts";
-import { getRecentActions } from "../singletons/moderation.ts";
 
 // Interne API wie Supibots api/index.ts - nur 127.0.0.1, fuer Website/Statusseite (Block 9).
 type ApiResult = { statusCode: number; data: unknown; };
@@ -10,7 +7,7 @@ type Handler = (url: URL) => ApiResult | Promise<ApiResult>;
 const routes: Record<string, Handler> = {
 	"/health": () => ({
 		statusCode: 200,
-		data: { status: "ok", uptime: process.uptime(), pubsub: pubsub.status() }
+		data: { status: "ok", uptime: process.uptime() }
 	}),
 	"/command/list": () => ({
 		statusCode: 200,
@@ -21,14 +18,6 @@ const routes: Record<string, Handler> = {
 			cooldown: i.Cooldown,
 			flags: i.Flags
 		}))
-	}),
-	"/events": (url) => ({
-		statusCode: 200,
-		data: getRecent(Math.min(Number(url.searchParams.get("limit")) || 300, 300))
-	}),
-	"/mod-actions": () => ({
-		statusCode: 200,
-		data: getRecentActions()
 	}),
 	"/channel/list": () => ({
 		statusCode: 200,

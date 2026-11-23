@@ -5,15 +5,7 @@ import type { TwitchPlatformConfig } from "../config.ts";
 import { Platform } from "./template.ts";
 import { Channel } from "../classes/channel.ts";
 import { User } from "../classes/user.ts";
-import { subscribeAll as subscribeNotifications } from "../singletons/notifications.ts";
-import { pubsub } from "../singletons/pubsub.ts";
 import { ircReader } from "../singletons/irc-reader.ts";
-import * as chatterRegistry from "../singletons/chatter-registry.ts";
-import * as firehose from "../singletons/catquery-firehose.ts";
-import * as joinPoller from "../singletons/join-poller.ts";
-import * as colorCycler from "../singletons/color-cycler.ts";
-import { chatLogger } from "../singletons/chat-logger.ts";
-import { recordWatchStreak } from "../singletons/channel-stats.ts";
 import {
 	EVENTSUB_HEADERS,
 	createSubscription,
@@ -107,56 +99,6 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 			await this.syncSubscriptions();
 		}
 		await this.#loadLiveChannels().catch((e: unknown) => console.warn("[twitch] Live-Status nicht ladbar", e));
-
-		// Hermes (PubSub-Ersatz) fuer Mod-Actions, AutoMod, Low-Trust, Raids, ... - wie sb-v2
-		pubsub.init(this);
-		for (const channel of Channel.getJoinableForPlatform(this)) {
-			pubsub.subscribeChannel(channel);
-		}
-		pubsub.subscribeSelf();
-		// notify live / titlenotify: beobachtete Streamer (auch nicht gejointe) - crons/notify-resync holt Neue nach
-		void subscribeNotifications().catch((e: unknown) => console.warn("[twitch] Notify-Abos fehlgeschlagen", e));
-
-		// Erstnachricht-Flag aus dem CatQuery-Firehose (Rueckfall: chatter-registry), dazu Mod-Jubilaeen/Meilensteine.
-		// CATQUERY_FIREHOSE=0: CatQuery laesst nur wenige Verbindungen je IP zu ("Connection limit exceeded", 23.10.2026) -
-		// solange sb-v2 und autojoin-bot auf demselben Server laufen, haben die Vorrang
-		if (process.env.CATQUERY_FIREHOSE !== "0") {
-			firehose.start(
-				(roomId) => {
-					const channel = Channel.getBySpecificId(roomId, this);
-					return Boolean(channel && channel.Mode !== "Inactive");
-				},
-				(notice) => {
-					const channel = Channel.getBySpecificId(notice.roomId, this);
-					if (!channel) {
-						return;
-					}
-
-					sb.ChatModule.dispatch("usernotice", {
-						platform: this,
-						channel,
-						msgId: notice.msgId,
-						userId: String(notice.tags["user-id"] ?? ""),
-						userName: String(notice.tags.login ?? "").toLowerCase(),
-						tags: notice.tags,
-						text: notice.text
-					});
-				},
-				// Watch-Streaks aus allen Channels, nicht nur den eigenen (wie sb-v2)
-				(notice) => {
-					const value = Number.parseInt(String(notice.tags["msg-param-value"] ?? ""), 10);
-					const userId = String(notice.tags["user-id"] ?? "");
-					const login = String(notice.tags.login ?? "");
-					if (!notice.roomId || !userId || !login || !notice.channel || !Number.isFinite(value)) {
-						return;
-					}
-
-					void recordWatchStreak({ channelId: notice.roomId, channel: notice.channel, userId, login, value })
-						.catch((e: unknown) => console.warn("[watch-streak] Speichern fehlgeschlagen", e));
-				}
-			);
-		}
-		joinPoller.start(this);
 	}
 
 	isChannelLive (channel: Channel): Promise<boolean | null> {
@@ -259,7 +201,6 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 
 		if (this.usesIrc) {
 			this.#readViaIrc(channel);
-			pubsub.subscribeChannel(channel);
 			return;
 		}
 
@@ -270,7 +211,6 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 			}
 		}
 
-		pubsub.subscribeChannel(channel);
 	}
 
 	/** Abos eines Channels abbauen (EventSub fuer unseren Callback, PubSub) - nach part oder Sperre */
@@ -295,7 +235,6 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 	}
 
 	async leaveChannel (channel: Channel) {
-		pubsub.unsubscribeChannel(channel);
 		if (this.#ircChannels.delete(channel.ID)) {
 			ircReader.part(channel.Name);
 		}
@@ -578,23 +517,9 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 		}
 	}
 
-	/**
-	 * Erstnachricht wie sb-v2s eventsub.ts _handleMessage: eigene Ableitung laeuft immer mit (haelt Channel_Chatter
-	 * aktuell, Rueckfall), das echte first-msg-Flag liefert der CatQuery-Firehose ueber die Nachrichten-ID.
-	 */
-	async #isFirstMessage (channel: Channel, input: { chatter_user_id: string; message_id: string; }) {
-		const derived = (chatterRegistry.isKnown(channel.ID, input.chatter_user_id))
-			? false
-			: await chatterRegistry.firstSeen(channel.ID, input.chatter_user_id);
-
-		// IRC liefert das echte first-msg-Kennzeichen gleich mit
-		const fromIrc = this.#ircFirstMessage.get(input.message_id);
-		if (fromIrc !== undefined) {
-			return fromIrc;
-		}
-
-		const real = await firehose.waitFirst(channel.Name, input.message_id);
-		return real ?? derived;
+	/** Erstnachricht: nur IRC liefert das first-msg-Kennzeichen, EventSub kennt es nicht */
+	#isFirstMessage (input: { message_id: string; }) {
+		return this.#ircFirstMessage.get(input.message_id) ?? false;
 	}
 
 	async #handleChatMessage (input: unknown) {
@@ -613,11 +538,6 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 			return;
 		}
 
-		// Wie sb-v2: jede Nachricht des Bot-Kontos (gesendet oder von Hand getippt) wechselt die Farbe, wenn colorcycle an ist
-		if (input.chatter_user_id === this.selfId) {
-			void colorCycler.maybeCycle(this.selfId).catch((e: unknown) => console.warn("[color-cycler]", e));
-		}
-
 		if (this.#sentMessages.has(input.message_id)) {
 			return;
 		}
@@ -634,9 +554,6 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 		const user = await User.getOrCreate(input.chatter_user_login, { twitchId: input.chatter_user_id });
 		const data = toMessageData(input);
 
-		// Wie Supibot: Meta (letzte Nachricht, Zaehler) und Zeilen-Log vor der Command-Verarbeitung
-		chatLogger.updateLastSeen({ channel, user, message: input.message.text });
-		await chatLogger.push(input.message.text, user, channel).catch((e: unknown) => console.warn("[chat-logger]", e));
 		const message = stripReplyMention(input.message.text, Boolean(input.reply));
 
 		// Wie Supibot: vor dem Command AFK-Rueckkehr und wartende Reminder pruefen - die Nachricht,
@@ -654,8 +571,7 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 			replyTo: input.message_id
 		});
 
-		// Erst nach dem Command: das Warten auf den Firehose (bis 500 ms) soll Antworten nicht verzoegern
-		data.isFirstMessage = await this.#isFirstMessage(channel, input);
+		data.isFirstMessage = this.#isFirstMessage(input);
 
 		sb.ChatModule.dispatch("message", {
 			platform: this,
