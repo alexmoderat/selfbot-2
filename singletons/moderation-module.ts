@@ -1,4 +1,6 @@
 import { getConfig } from "../config.ts";
+import type { Channel } from "../classes/channel.ts";
+import type { Platform } from "../platforms/template.ts";
 import * as phrases from "./moderation-phrases.ts";
 import * as actions from "./moderation.ts";
 import * as lowTrust from "./low-trust-state.ts";
@@ -17,6 +19,36 @@ export class ModerationModule {
 
 	async initialize () {
 		await phrases.initialize();
+	}
+
+	/**
+	 * Stream-Zustand fuer den Phrasen-Abgleich (Online/Offline-Schalter, Titel-Stichworte). Der Titel wird nur geholt,
+	 * wenn der Channel ueberhaupt Phrasen mit Stichworten hat.
+	 */
+	async streamState (platform: Platform, channel: Channel): Promise<phrases.StreamState> {
+		const online = await platform.isChannelLive(channel) === true;
+		const title = (online && channel.Specific_ID && phrases.hasTitleKeywords(channel.ID)) ? await actions.getStreamTitle(channel.Specific_ID) : null;
+		return { online, title };
+	}
+
+	/**
+	 * Strafe fuer einen Treffer: Incremental waechst mit jeder Wiederholung (Dauer * Multiplier^(n-1), gedeckelt),
+	 * Escalate zaehlt den 1. Treffer nur, straft beim 2. mit Timeout und ab dem 3. mit Ban, sonst gilt die Dauer der Phrase.
+	 * punish false = diesmal nicht strafen (nur gezaehlt).
+	 */
+	penalty (matched: phrases.ModerationPhrase, channelId: number, userId: string): { punish: boolean; duration: number | null; } {
+		const key = `${channelId}:${userId}:${matched.ID}`;
+		if (matched.Incremental) {
+			const { repeatedOffensesThreshold, maxTimeoutDuration } = this.config;
+			const count = actions.bumpOffense(key, repeatedOffensesThreshold * 1000);
+			return { punish: true, duration: phrases.incrementalDuration(matched.Duration, matched.Multiplier, count, maxTimeoutDuration) };
+		}
+		else if (matched.Escalate) {
+			const count = actions.bumpEscalation(key);
+			return (count <= 1) ? { punish: false, duration: null } : { punish: true, duration: (count === 2) ? (matched.Duration ?? 60) : null };
+		}
+
+		return { punish: true, duration: matched.Duration };
 	}
 
 	/** Treffer seit dem Start */

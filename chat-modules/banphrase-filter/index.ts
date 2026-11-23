@@ -1,5 +1,4 @@
 import { defineChatModule } from "../../classes/chat-module.ts";
-import { getConfig } from "../../config.ts";
 import { deobfuscate, getLinkSpamReason, isTrustedSender, rolesFromBadges } from "../../utils/text-analysis.ts";
 import { formatBanphraseReason, localizeViewbotReason } from "../../utils/ban-reason.ts";
 
@@ -47,9 +46,7 @@ export default defineChatModule({
 
 			// Banphrase-Treffer
 			// Immune Phrasen fallen schon in findMatch weg - so greift eine andere passende Phrase noch
-			const online = await context.platform.isChannelLive(channel) === true;
-			const title = (online && channel.Specific_ID && sb.modules.moderation.phrases.hasTitleKeywords(channel.ID)) ? await sb.modules.moderation.actions.getStreamTitle(channel.Specific_ID) : null;
-			const state = { online, title };
+			const state = await sb.modules.moderation.streamState(context.platform, channel);
 			let matched = sb.modules.moderation.phrases.findMatch(channel.ID, lowerMessage, roles, state);
 			if (!matched && previous && Date.now() - previous.at < SPLIT_WINDOW) {
 				// trim() gegen Doppel-Leerzeichen an der Nahtstelle ("add me on " + " discord...")
@@ -60,22 +57,13 @@ export default defineChatModule({
 				// Diese Nachricht nicht als "previous" an die naechste kleben (Vorfall xliljakie/wtfeon, 17.09.2026:
 				// eine harmlose Folgenachricht matchte nur, weil sie an den alten Link-Text angehaengt wurde)
 				lastMessage.delete(bufferKey);
-				let duration = matched.Duration;
-
-				if (matched.Incremental) {
-					const { repeatedOffensesThreshold, maxTimeoutDuration } = getConfig().values.moderation;
-					const count = sb.modules.moderation.actions.bumpOffense(`${channel.ID}:${userId}:${matched.ID}`, repeatedOffensesThreshold * 1000);
-					duration = sb.modules.moderation.phrases.incrementalDuration(matched.Duration, matched.Multiplier, count, maxTimeoutDuration);
+				const penalty = sb.modules.moderation.penalty(matched, channel.ID, userId);
+				if (!penalty.punish) {
+					console.log(`[banphrase-filter] ESCALATE (1. Treffer, kein Timeout): ${user.Name} in #${channel.Name} "${matched.Phrase}"`);
+					return;
 				}
-				else if (matched.Escalate) {
-					const count = sb.modules.moderation.actions.bumpEscalation(`${channel.ID}:${userId}:${matched.ID}`);
-					if (count <= 1) {
-						console.log(`[banphrase-filter] ESCALATE (1. Treffer, kein Timeout): ${user.Name} in #${channel.Name} "${matched.Phrase}"`);
-						return;
-					}
 
-					duration = (count === 2) ? (matched.Duration ?? 60) : null;
-				}
+				const { duration } = penalty;
 
 				const status = (evader) ? "BAN EVADER" : (suspicious) ? "SUSPICIOUS" : "REGULAR";
 				sb.modules.moderation.phrases.recordHit(matched, channel.ID);

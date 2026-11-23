@@ -111,14 +111,20 @@ export default defineChatModule({
 
 			// 1. Banphrase - NFKC zusaetzlich zur Deobfuskierung, so war es im alten Handler
 			const lower = deobfuscateLoose(messageText.normalize("NFKC").toLowerCase());
-			const matched = sb.modules.moderation.phrases.findMatch(channel.ID, lower);
+			const state = await sb.modules.moderation.streamState(platform, channel);
+			const matched = sb.modules.moderation.phrases.findMatch(channel.ID, lower, {}, state);
 			if (matched) {
 				sb.modules.moderation.phrases.recordHit(matched, channel.ID);
+				const penalty = sb.modules.moderation.penalty(matched, channel.ID, userId);
+				if (!penalty.punish) {
+					return;
+				}
+
 				const label = localizeViewbotReason(channel.Name, matched.Reason || matched.Phrase);
 				await sb.modules.moderation.actions.autoBan(target, {
 					reason: formatBanphraseReason(label, platform.selfName),
 					publicReason: label,
-					duration: matched.Duration,
+					duration: penalty.duration,
 					status: (evader) ? "BAN EVADER" : (suspicious) ? "SUSPICIOUS" : "SUSPICIOUS MSG",
 					automated: true
 				});
