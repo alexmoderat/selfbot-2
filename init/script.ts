@@ -30,6 +30,7 @@ const DEFINITIONS = [
 	"selfbot2_data/tables/Trigger_Command",
 	"selfbot2_data/tables/Raid_Subscriber",
 	"selfbot2_data/tables/Message_Meta_User_Alias",
+	"selfbot2_data/tables/Channel_Timer",
 	"selfbot2_data/tables/Suggestion",
 	"selfbot2_data/tables/Bot_Record",
 	"selfbot2_data/tables/Category_Day_Range",

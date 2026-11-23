@@ -75,6 +75,7 @@ import SubtrackerCommand from "./subtracker/index.ts";
 import SuggestCommand from "./suggest/index.ts";
 import TimeCommand from "./time/index.ts";
 import TimelistCommand from "./timelist/index.ts";
+import TimerCommand from "./timer/index.ts";
 import TitleCommand from "./title/index.ts";
 import TranslateCommand from "./translate/index.ts";
 import UserCommand from "./user/index.ts";
@@ -162,6 +163,7 @@ export const commandDefinitions: CommandDefinition[] = [
 	SuggestCommand,
 	TimeCommand,
 	TimelistCommand,
+	TimerCommand,
 	TitleCommand,
 	TranslateCommand,
 	UserCommand,

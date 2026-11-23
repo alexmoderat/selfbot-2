@@ -64,6 +64,8 @@ const configSchema = z.object({
 		maxOutgoingScheduledReminders: z.int().positive(),
 		// Moderation (Sekunden): wie lange ein Treffer als Wiederholung zaehlt, laengster Timeout (Twitch: 14 Tage),
 		// wie lange letzte Nachrichten eines Users im Speicher bleiben
+		// Timer: kleinstes erlaubtes Intervall in Sekunden (Standard 300 = 5 min; fuer Tests z. B. 1 setzen)
+		timers: z.object({ minIntervalSeconds: z.int().positive() }).default({ minIntervalSeconds: 300 }),
 		moderation: z.object({
 			repeatedOffensesThreshold: z.int().positive(),
 			maxTimeoutDuration: z.int().positive(),

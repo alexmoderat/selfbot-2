@@ -10,6 +10,7 @@
 // --reset     leert vor dem Import die Zieltabellen (nur selfbot2_*, Testdaten gehen verloren). Ohne --reset werden nicht leere
 //             Zieltabellen uebersprungen, damit eigene IDs nicht mit denen des Live-Bots kollidieren.
 // Nicht uebernommen: Chat-Zeilen, Joiner-Nachrichten, Tokens/Sessions, Fehler-Log, Befehls-Log.
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
 import { Query } from "supi-core";
@@ -27,6 +28,8 @@ type Spec = {
 	overrides?: Record<string, string>;
 	/** Zielspalte -> fester Wert */
 	constants?: Record<string, unknown>;
+	/** Zielspalten ohne Spalte in der Quelle, die die Transformation fuellt */
+	extraColumns?: string[];
 	/** Zielspalten, die bei vorhandenem Schluessel aktualisiert werden (sonst INSERT IGNORE) */
 	update?: string[];
 	/** Zeile vor dem Schreiben anpassen; null = ueberspringen */
@@ -58,6 +61,7 @@ const SPECS: Spec[] = [
 	},
 	{ pg: "channelChatModules", target: "Channel_Chat_Module", schema: "selfbot2_core", overrides: { Channel: "channelId", Chat_Module: "module", Specific_Arguments: "args" } },
 	{ pg: "messageMetaUserAlias", target: "Message_Meta_User_Alias", schema: "selfbot2_data" },
+	{ pg: "channelTimer", target: "Channel_Timer", schema: "selfbot2_data", extraColumns: ["UUID"], transform: row => ({ ...row, uuid: randomUUID() }) },
 	{ pg: "afks", target: "AFK", schema: "selfbot2_core", overrides: { User_Alias: "userId", Interrupted_ID: "interruptedId" } },
 	{ pg: "filters", target: "Filter", schema: "selfbot2_core", overrides: { User_Alias: "userId", Channel: "channelId" }, constants: { Platform: 1 } },
 	{ pg: "reminderHistory", target: "Reminder_History", schema: "selfbot2_core", overrides: { Channel: "channelId" }, constants: { Platform: 1 } },
@@ -128,7 +132,7 @@ for (const spec of specs) {
 	}
 
 	const pgOf = (column: string) => spec.overrides?.[column] ?? pgColumnOf(column);
-	const mapped = columns.filter(c => (spec.constants && c.name in spec.constants) || pgCols.includes(pgOf(c.name)));
+	const mapped = columns.filter(c => (spec.constants && c.name in spec.constants) || spec.extraColumns?.includes(c.name) || pgCols.includes(pgOf(c.name)));
 	const missing = columns.filter(c => !mapped.includes(c)).map(c => c.name);
 	const unused = pgCols.filter(c => !columns.some(t => pgOf(t.name) === c) && c !== "_id");
 	console.log(`- ${spec.target}: Quelle ${source}, Ziel ${existing}, Spalten ${mapped.length}/${columns.length}${(missing.length) ? `, ohne Quelle: ${missing.join(",")}` : ""}${(unused.length) ? `, ungenutzt: ${unused.join(",")}` : ""}`);

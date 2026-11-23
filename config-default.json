@@ -23,6 +23,9 @@
 			"repeatedOffensesThreshold": 7200,
 			"maxTimeoutDuration": 1209600,
 			"recentMessageTTL": 600
+		},
+		"timers": {
+			"minIntervalSeconds": 300
 		}
 	},
 	"api": {
