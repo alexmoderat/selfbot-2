@@ -4,6 +4,7 @@ import type { Platform } from "../platforms/template.ts";
 import * as phrases from "./moderation-phrases.ts";
 import * as actions from "./moderation.ts";
 import * as lowTrust from "./low-trust-state.ts";
+import * as raid from "./raid-suppression.ts";
 
 /**
  * Das Moderationsmodul als Objekt unter sb.modules.moderation (wie bei den Bots von fookstee und drapsnatt:
@@ -16,6 +17,8 @@ export class ModerationModule {
 	readonly actions = actions;
 	/** Von Twitch als verdaechtig markierte User (low-trust-users): suspiciousUsers, banEvaders, isSuspicious(), ... */
 	readonly lowTrust = lowTrust;
+	/** Kurze Pause der Spam-/Raid-Filter nach einem eingehenden Raid (Copy-Paste-Raidtrains sind normal) */
+	readonly raid = raid;
 
 	async initialize () {
 		await phrases.initialize();
