@@ -15,6 +15,7 @@ type LowTrustPayload = {
 		target_user_id?: string;
 		treatment?: string;
 		updated_by?: { login?: string; };
+		message_id?: string;
 		message_content?: { text?: string; };
 		message?: { text?: string; content?: { text?: string; }; };
 		low_trust_user?: {
@@ -114,7 +115,12 @@ export default defineChatModule({
 			const state = await sb.modules.moderation.streamState(platform, channel);
 			const matched = sb.modules.moderation.phrases.findMatch(channel.ID, lower, {}, state);
 			if (matched) {
+				if (!sb.modules.moderation.claim(data.message_id)) {
+					return;
+				}
+
 				sb.modules.moderation.phrases.recordHit(matched, channel.ID);
+
 				const penalty = sb.modules.moderation.penalty(matched, channel.ID, userId);
 				if (!penalty.punish) {
 					return;
@@ -133,7 +139,7 @@ export default defineChatModule({
 
 			// 1b. Follow-Farm / Discord-Rekrutierung ohne Link
 			const followFarm = getFollowFarmReason(messageText);
-			if (followFarm) {
+			if (followFarm && sb.modules.moderation.claim(data.message_id)) {
 				await sb.modules.moderation.actions.autoBan(target, {
 					reason: formatBanphraseReason(followFarm.reason, platform.selfName),
 					publicReason: followFarm.reason,
@@ -145,7 +151,7 @@ export default defineChatModule({
 
 			// 2. Link-Spam (strengere Regeln als im normalen Chat)
 			const linkSpam = getSuspiciousLinkReason(messageText, status);
-			if (!linkSpam) {
+			if (!linkSpam || !sb.modules.moderation.claim(data.message_id)) {
 				return;
 			}
 

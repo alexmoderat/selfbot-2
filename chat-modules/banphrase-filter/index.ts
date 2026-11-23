@@ -57,6 +57,10 @@ export default defineChatModule({
 				// Diese Nachricht nicht als "previous" an die naechste kleben (Vorfall xliljakie/wtfeon, 17.09.2026:
 				// eine harmlose Folgenachricht matchte nur, weil sie an den alten Link-Text angehaengt wurde)
 				lastMessage.delete(bufferKey);
+				if (!sb.modules.moderation.claim(context.messageId)) {
+					return;
+				}
+
 				const penalty = sb.modules.moderation.penalty(matched, channel.ID, userId);
 				if (!penalty.punish) {
 					console.log(`[banphrase-filter] ESCALATE (1. Treffer, kein Timeout): ${user.Name} in #${channel.Name} "${matched.Phrase}"`);
@@ -85,7 +89,7 @@ export default defineChatModule({
 
 			// Link-Spam
 			const linkSpam = getLinkSpamReason(message, { isSuspicious: suspicious, isBanEvader: evader, isTrusted: trusted });
-			if (!linkSpam) {
+			if (!linkSpam || !sb.modules.moderation.claim(context.messageId)) {
 				return;
 			}
 

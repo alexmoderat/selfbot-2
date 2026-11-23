@@ -51,6 +51,35 @@ export class ModerationModule {
 		return { punish: true, duration: matched.Duration };
 	}
 
+	readonly #claimed = new Map<string, number>();
+
+	/**
+	 * Eine Nachricht nur einmal bestrafen. Dieselbe Nachricht eines markierten Users kommt zweimal an (IRC fuer den
+	 * banphrase-filter, PubSub fuer low-trust) - ohne das gaebe es zwei Timeouts und der Wiederholungszaehler liefe doppelt.
+	 * true = diese Pruefung darf strafen; ohne ID immer true.
+	 */
+	claim (messageId: string | null | undefined, now: number = Date.now()) {
+		if (!messageId) {
+			return true;
+		}
+
+		for (const [id, at] of this.#claimed) {
+			if (now - at > 60_000) {
+				this.#claimed.delete(id);
+			}
+			else {
+				break; // Map ist nach Einfuegezeit sortiert
+			}
+		}
+
+		if (this.#claimed.has(messageId)) {
+			return false;
+		}
+
+		this.#claimed.set(messageId, now);
+		return true;
+	}
+
 	/** Treffer seit dem Start */
 	get banphrasesTriggered () {
 		return phrases.getStats().banphrasesTriggered;

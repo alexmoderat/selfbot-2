@@ -41,3 +41,20 @@ describe("sb.modules.moderation.penalty", () => {
 		assert.equal(module.penalty(p, 8, "other").duration, 10);
 	});
 });
+
+describe("sb.modules.moderation.claim", () => {
+	it("eine Nachricht wird nur einmal bestraft, ohne ID immer", () => {
+		const module = new ModerationModule();
+		assert.equal(module.claim("m1", 1000), true);
+		assert.equal(module.claim("m1", 2000), false);
+		assert.equal(module.claim("m2", 2000), true);
+		assert.equal(module.claim(undefined), true);
+		assert.equal(module.claim(null), true);
+	});
+
+	it("alte Eintraege verfallen nach einer Minute", () => {
+		const module = new ModerationModule();
+		assert.equal(module.claim("m1", 1000), true);
+		assert.equal(module.claim("m1", 1000 + 61_000), true);
+	});
+});
