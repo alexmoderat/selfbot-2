@@ -11,7 +11,7 @@ cd /root/selfbot-next-rewrite && yarn preflight
 Prueft `.env`, `config.json`, freie Ports, MariaDB-Daten, Channel-Modes und beide Twitch-Token samt Scopes. Beim Umstieg muss alles `OK`
 sein (Ports belegt = der Test-Bot laeuft noch, vorher stoppen). Probelauf des Imports: `yarn migrate-live` (zaehlt nur).
 
-## Umstieg (Wartungsfenster, etwa 15 Minuten)
+## Umstieg (Wartungsfenster, etwa 10 Minuten; der alte Bot ist davon etwa 6 Minuten aus)
 1. Test-Bot stoppen (`kill -INT <pid>` des Prozesses auf Port 11190) und `yarn preflight` - muss `bereit` sagen.
 2. **Alten Bot anhalten:** `pm2 stop selfbot` (nicht loeschen, fuer den Rueckweg).
 3. **Frischen Import:** `yarn migrate-live --apply --reset --mode keep`. `--reset` leert nur `selfbot2_*`; `--mode keep` uebernimmt die
