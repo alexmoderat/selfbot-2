@@ -3,6 +3,7 @@ import type { Channel } from "./channel.ts";
 import type { User } from "./user.ts";
 import type { Platform } from "../platforms/template.ts";
 import type { TwitchMessageData } from "../platforms/twitch-utils.ts";
+import type { PubSubEventName } from "../singletons/pubsub.ts";
 
 // Wie Supibots classes/chat-module.ts: Module reagieren auf Plattform-Events.
 // scope "global" = ueberall aktiv, scope "channel" = nur in Channels mit Eintrag in Channel_Chat_Module.
@@ -21,17 +22,26 @@ export type ChatModuleEventMap = {
 	};
 	online: EventBase;
 	offline: EventBase;
-	/** Sub/Resub/Subgift/Raid (EventSub channel.chat.notification), Mod-Jubilaeum/Meilensteine (CatQuery-Firehose) */
+	/** Sub/Resub/Subgift/Raid (IRC USERNOTICE) */
 	usernotice: EventBase & UsernoticeData;
-	/** Neuer Login in der Chatterliste (Join-Poller, Ersatz fuer IRC-JOIN) */
-	userJoin: EventBase & { userName: string; };
-	/** Neuer Follower (EventSub channel.follow) - nur in Channels, die es brauchen (Follow-Schutz) */
+	/** Neuer Follower (EventSub-WebSocket channel.follow) - nur in Channels, die es brauchen (Follow-Schutz) */
 	follow: EventBase & { userId: string; userName: string; userDisplayName: string; };
 	/** Zustand des Channels: gesperrt (Abo widerrufen), Bot gebannt, Feature-Sperre (sb-v2: NOTICE msg-ids) */
 	channelState: EventBase & { msgId: string; text: string; };
+} & {
+	// Rohe PubSub-Nachrichten ("raw" fuer alle) und benannte Arten (modAction, automodQueue, ...)
+	[E in "raw" | PubSubEventName]: PubSubEvent;
+};
+export type PubSubEvent = {
+	platform: Platform;
+	/** null bei Themen ohne Channel (chatrooms-user-v1) oder Channels, die der Bot nicht kennt */
+	channel: Channel | null;
+	topic: string;
+	broadcasterId: string;
+	payload: unknown;
 };
 export type ChatModuleEventName = keyof ChatModuleEventMap;
-type ChannelEventName = "message" | "online" | "offline" | "usernotice" | "userJoin" | "follow" | "channelState";
+type ChannelEventName = "message" | "online" | "offline" | "usernotice" | "follow" | "channelState";
 
 /** Usernotice im Format von sb-v2 (IRC-msg-id + Tags), damit portierte Module unveraendert lesen */
 export type UsernoticeData = {
@@ -145,6 +155,11 @@ export class ChatModuleManager {
 
 	/** Chat-Events haben immer einen Channel */
 	dispatch<E extends ChannelEventName> (event: E, context: ChatModuleEventMap[E]) {
+		this.#dispatch(event, context, context.channel);
+	}
+
+	/** PubSub-Events: ohne Channel nur an globale Module */
+	dispatchPubSub (event: "raw" | PubSubEventName, context: PubSubEvent) {
 		this.#dispatch(event, context, context.channel);
 	}
 

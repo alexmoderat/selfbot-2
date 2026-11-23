@@ -1,4 +1,3 @@
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { SupiError } from "supi-core";
 
 import type { TwitchPlatformConfig } from "../config.ts";
@@ -6,106 +5,84 @@ import { Platform } from "./template.ts";
 import { Channel } from "../classes/channel.ts";
 import { User } from "../classes/user.ts";
 import { ircReader } from "../singletons/irc-reader.ts";
+import { pubsub } from "../singletons/pubsub.ts";
+import { EventSubSocket } from "./eventsub-ws.ts";
 import {
-	EVENTSUB_HEADERS,
-	createSubscription,
-	deleteSubscription,
-	fetchSubscriptions,
-	filterRetryDue,
-	findMissingSubscriptions,
-	FORBIDDEN_SUBSCRIPTION_RETRY,
-	subscriptionKey,
-	type SubscriptionResult,
-	getChannelSubscriptionDefinitions,
-	getFollowSubscriptionDefinition,
-	APP_SEND_RETRY,
-	shouldSendAsApp,
-	invalidateAppToken,
-	invalidateUserToken,
 	isChatMessageEvent,
-	isEventSubTimestampFresh,
 	stripReplyMention,
 	toMessageData,
 	toUsernotice,
-	verifyEventSubSignature,
-	type ChatNotificationEvent,
-	type EventSubNotification,
-	type FollowEvent,
-	type StreamEvent
+	type ChatNotificationEvent
 } from "./twitch-utils.ts";
 
-const MAX_BODY_SIZE = 1_000_000;
-const SENT_MESSAGE_MEMORY = 500;
-// Drop-Codes von Helix chat/messages, die den Zustand des Channels betreffen (sb-v2: gleichnamige IRC-NOTICE-msg-ids)
-const CHANNEL_STATE_DROP_CODES: ReadonlySet<string> = new Set([
-	"msg_banned", "msg_channel_suspended", "msg_channel_restricted", "msg_suspended_channel"
-]);
+const SENT_MESSAGE_TTL = 30_000;
+// AlternateMessageModifier haengt dieses unsichtbare Zeichen an doppelte Nachrichten
+const ALTERNATE_SUFFIX = / ?\u{E0000}$/u;
 
-type SendResponse = {
-	data?: { message_id: string; is_sent: boolean; drop_reason: { code: string; message: string; } | null; }[];
-};
-
+/**
+ * Twitch-Plattform ohne Webhook: Chat und Usernotices (Sub/Resub/Gift/Raid) per IRC (lesen und senden), Stream-Status
+ * und Mod-Ereignisse per PubSub, Follows per EventSub-WebSocket (nur Channels, die es brauchen).
+ */
 export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
-	#server: Server | null = null;
 	readonly #seenMessages = new Map<string, number>();
-	// IDs der eigenen gesendeten Nachrichten: der Bot laeuft als alexmoderat, darf also eigene
-	// Nachrichten nicht pauschal ignorieren (sonst koennte alexmoderat keine Commands nutzen).
-	readonly #sentMessages = new Set<string>();
-	/** Broadcaster-ID -> bis wann per User- statt App-Token gesendet wird (kein Bot-Badge moeglich) */
-	readonly #appSendBlocked = new Map<string, number>();
-	// Live-Channels (Twitch-IDs): beim Start per Helix geladen, danach ueber stream.online/offline gepflegt
+	// Eigene gesendete Nachrichten (Channel-ID + Text -> Zeitpunkt): der Bot laeuft als alexmoderat, darf also eigene
+	// Nachrichten nicht pauschal ignorieren (sonst koennte alexmoderat keine Commands nutzen). IRC liefert beim Senden
+	// keine Message-ID, deshalb wird der Text verglichen.
+	readonly #sentMessages = new Map<string, number>();
+	// Live-Channels (Twitch-IDs): beim Start per Helix geladen, danach ueber PubSub (stream-up/-down) gepflegt
 	readonly #liveIds = new Set<string>();
-	/** Channels ohne channel.chat.message-Abo (Bot kein Mod, 403) - die liest ircReader mit */
-	readonly #ircChannels = new Set<number>();
-	/** subscriptionKey -> bis wann ein mit 403 abgelehntes Abo nicht erneut versucht wird */
-	readonly #forbiddenSubs = new Map<string, number>();
-	/** first-msg-Kennzeichen aus IRC je Message-ID (EventSub kennt es nicht) */
+	/** first-msg-Kennzeichen aus IRC je Message-ID */
 	readonly #ircFirstMessage = new Map<string, boolean>();
+	readonly #follows: EventSubSocket;
 
 	constructor (config: TwitchPlatformConfig) {
 		super(config);
-	}
-
-	get callbackUrl () {
-		if (!this.config.webhook) {
-			throw new SupiError({ message: "No EventSub webhook configured (transport \"irc\")" });
-		}
-		return this.config.webhook.publicUrl;
-	}
-
-	/** transport "irc": kein EventSub, Chat ueber IRC, Stream-Status ueber PubSub */
-	get usesIrc () {
-		return this.config.transport === "irc";
-	}
-
-	static get secret () {
-		const secret = process.env.TWITCH_EVENTSUB_SECRET;
-		if (!secret || secret.length < 10 || secret.length > 100) {
-			throw new SupiError({ message: "TWITCH_EVENTSUB_SECRET must be 10-100 characters" });
-		}
-
-		return secret;
+		this.#follows = new EventSubSocket(this.selfId, (event) => {
+			const channel = Channel.getBySpecificId(event.broadcaster_user_id, this);
+			if (channel) {
+				sb.ChatModule.dispatch("follow", {
+					platform: this,
+					channel,
+					userId: event.user_id,
+					userName: event.user_login,
+					userDisplayName: event.user_name
+				});
+			}
+		});
 	}
 
 	async connect () {
-		if (this.usesIrc) {
-			for (const channel of Channel.getJoinableForPlatform(this)) {
-				this.#readViaIrc(channel);
-			}
-			console.log(`[twitch] ${this.#ircChannels.size} Channel(s) per IRC (transport "irc", kein EventSub)`);
-		}
-		else {
-			await this.#startWebhookServer();
-			await this.syncSubscriptions();
-		}
 		await this.#loadLiveChannels().catch((e: unknown) => console.warn("[twitch] Live-Status nicht ladbar", e));
+
+		void ircReader.start(this.selfName, {
+			message: (event, firstMessage) => {
+				this.#ircFirstMessage.set(event.message_id, firstMessage);
+				void this.#handleChatMessage(event)
+					.catch((e: unknown) => console.warn("[irc] Nachricht nicht verarbeitet", e))
+					.finally(() => this.#ircFirstMessage.delete(event.message_id));
+			},
+			notice: event => this.#handleChatNotification(event)
+		}).catch((e: unknown) => console.warn("[irc] Start fehlgeschlagen", e));
+
+		pubsub.init(this);
+		pubsub.subscribeSelf();
+		for (const channel of Channel.getJoinableForPlatform(this)) {
+			this.#attach(channel);
+		}
+	}
+
+	/** IRC-Join, PubSub-Topics und (falls eingeschaltet) Follow-Abo eines Channels */
+	#attach (channel: Channel) {
+		ircReader.join(channel.Name);
+		pubsub.subscribeChannel(channel);
+		void this.subscribeFollows(channel);
 	}
 
 	isChannelLive (channel: Channel): Promise<boolean | null> {
 		return Promise.resolve((channel.Specific_ID) ? this.#liveIds.has(channel.Specific_ID) : null);
 	}
 
-	/** Twitch-IDs der gerade live gemeldeten Channels (nur lesen, z. B. fuer live() im eval) */
+	/** Twitch-IDs der gerade live gemeldeten Channels (nur lesen) */
 	get liveIds (): ReadonlySet<string> {
 		return this.#liveIds;
 	}
@@ -125,73 +102,17 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 		}
 	}
 
-	/** Legt fehlende Abos fuer alle aktiven Channels an */
-	async syncSubscriptions () {
-		if (this.usesIrc) {
-			return;
-		}
-		const existing = await fetchSubscriptions();
-		const channels = Channel.getJoinableForPlatform(this).filter(i => i.Specific_ID);
-
-		let created = 0;
-		for (const channel of channels) {
-			const wanted = getChannelSubscriptionDefinitions(channel.Specific_ID as string, this.selfId);
-			const missing = findMissingSubscriptions(wanted, existing, this.callbackUrl);
-			for (const sub of missing) {
-				// mit 403 abgelehnt, Rueckversuch noch nicht faellig - der Chat laeuft seit dem 403 ueber IRC
-				if (filterRetryDue([sub], this.#forbiddenSubs).length === 0) {
-					continue;
-				}
-
-				const result = await this.#subscribe(sub);
-				if (result === "ok") {
-					created++;
-				}
-				else if (sub.type === "channel.chat.message") {
-					this.#readViaIrc(channel);
-				}
-			}
-		}
-
-		for (const channel of channels) {
-			// channel.follow fuer Follow-Schutz und Follow-Ansage (followmessage)
-			if ((await channel.getDataProperty("followProtection")) !== true && (await channel.getDataProperty("followMessage")) !== true) {
-				continue;
-			}
-
-			const sub = getFollowSubscriptionDefinition(channel.Specific_ID as string, this.selfId);
-			if (filterRetryDue(findMissingSubscriptions([sub], existing, this.callbackUrl), this.#forbiddenSubs).length > 0) {
-				if ((await this.#subscribe(sub)) === "ok") {
-					created++;
-				}
-			}
-		}
-
-		console.log(`[twitch] ${channels.length} Channel(s), ${created} neue EventSub-Abos${(this.#ircChannels.size > 0) ? `, ${this.#ircChannels.size} per IRC mitgelesen` : ""}`);
-	}
-
-	/** channel.follow abonnieren (Follow-Schutz oder Follow-Ansage eingeschaltet) - 409 "existiert schon" zaehlt als Erfolg */
+	/** channel.follow nur fuer Channels mit Follow-Schutz oder Follow-Ansage (braucht Moderator-Rechte des Bots) */
 	async subscribeFollows (channel: Channel) {
-		if (!channel.Specific_ID || this.usesIrc) {
+		if (!channel.Specific_ID) {
+			return false;
+		}
+		else if ((await channel.getDataProperty("followProtection")) !== true && (await channel.getDataProperty("followMessage")) !== true) {
 			return false;
 		}
 
-		const sub = getFollowSubscriptionDefinition(channel.Specific_ID, this.selfId);
-		return (await this.#subscribe(sub)) === "ok";
-	}
-
-	/** Abo anlegen und 403 fuer FORBIDDEN_SUBSCRIPTION_RETRY merken (siehe syncSubscriptions) */
-	async #subscribe (sub: { type: string; version: string; condition: Record<string, string>; }): Promise<SubscriptionResult> {
-		const result = await createSubscription(sub.type, sub.version, sub.condition, this.callbackUrl, TwitchPlatform.secret);
-		const key = subscriptionKey(sub);
-		if (result === "forbidden") {
-			this.#forbiddenSubs.set(key, Date.now() + FORBIDDEN_SUBSCRIPTION_RETRY);
-		}
-		else if (result === "ok") {
-			this.#forbiddenSubs.delete(key);
-		}
-
-		return result;
+		this.#follows.watch(channel.Specific_ID);
+		return true;
 	}
 
 	async joinChannel (channel: Channel) {
@@ -199,119 +120,46 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 			throw new SupiError({ message: "Channel has no Twitch ID", args: { channel: channel.Name } });
 		}
 
-		if (this.usesIrc) {
-			this.#readViaIrc(channel);
-			return;
-		}
-
-		for (const sub of getChannelSubscriptionDefinitions(channel.Specific_ID, this.selfId)) {
-			const result = await this.#subscribe(sub);
-			if (result !== "ok" && sub.type === "channel.chat.message") {
-				this.#readViaIrc(channel);
-			}
-		}
-
-	}
-
-	/** Abos eines Channels abbauen (EventSub fuer unseren Callback, PubSub) - nach part oder Sperre */
-	/**
-	 * Ohne Chat-Abo (Twitch: 403 ohne Mod-Rechte oder channel:bot) per IRC mitlesen, wie sb-v2 - nur lesen,
-	 * gesendet wird weiter ueber Helix (alexmoderat, 24.10.2026)
-	 */
-	#readViaIrc (channel: Channel) {
-		if (this.#ircChannels.size === 0) {
-			void ircReader.start(this.selfName, {
-				message: (event, firstMessage) => {
-					this.#ircFirstMessage.set(event.message_id, firstMessage);
-					void this.#handleChatMessage(event)
-						.catch((e: unknown) => console.warn("[irc] Nachricht nicht verarbeitet", e))
-						.finally(() => this.#ircFirstMessage.delete(event.message_id));
-				},
-				notice: event => this.#handleChatNotification(event)
-			});
-		}
-		this.#ircChannels.add(channel.ID);
-		ircReader.join(channel.Name);
+		this.#attach(channel);
 	}
 
 	async leaveChannel (channel: Channel) {
-		if (this.#ircChannels.delete(channel.ID)) {
-			ircReader.part(channel.Name);
-		}
-		if (!channel.Specific_ID || this.usesIrc) {
-			return;
-		}
-
-		const existing = await fetchSubscriptions();
-		const own = existing.filter(i => (
-			i.transport.callback === this.callbackUrl
-			&& (i.condition.broadcaster_user_id === channel.Specific_ID)
-		));
-		for (const sub of own) {
-			await deleteSubscription(sub.id);
+		pubsub.unsubscribeChannel(channel);
+		ircReader.part(channel.Name);
+		if (channel.Specific_ID) {
+			this.#follows.unwatch(channel.Specific_ID);
 		}
 	}
 
 	async send (message: string, channel: Channel, options: { replyTo?: string | null; } = {}) {
-		if (!channel.Specific_ID) {
-			throw new SupiError({ message: "Channel has no Twitch ID", args: { channel: channel.Name } });
-		}
-
-		await this.sendToBroadcaster(message, channel.Specific_ID, options);
+		const text = Platform.trimMessage(message, this.Message_Limit);
+		this.#rememberSent(channel, text);
+		await ircReader.say(channel.Name, text, options.replyTo ?? null);
 	}
 
-	/** Senden per Broadcaster-ID, auch in Channels, die der Bot nicht gejoint hat (z. B. Modlog-Channel) */
+	#rememberSent (channel: Channel, text: string, now = Date.now()) {
+		for (const [key, time] of this.#sentMessages) {
+			if (now - time > SENT_MESSAGE_TTL) {
+				this.#sentMessages.delete(key);
+			}
+		}
+		this.#sentMessages.set(`${channel.ID}:${text}`, now);
+	}
+
+	/** Kam diese Nachricht vom Bot selbst (gerade gesendet)? Dann einmal ignorieren */
+	#isOwnEcho (channel: Channel, text: string) {
+		return this.#sentMessages.delete(`${channel.ID}:${text.replace(ALTERNATE_SUFFIX, "")}`);
+	}
+
+	/** Senden an einen Channel per Broadcaster-ID, auch wenn er nicht in der Channel-Liste steht (z. B. Modlog-Channel) */
 	async sendToBroadcaster (message: string, broadcasterId: string, options: { replyTo?: string | null; } = {}) {
-		const ircChannel = (this.usesIrc) ? Channel.getBySpecificId(broadcasterId, this) : null;
-		if (ircChannel) {
-			await ircReader.say(ircChannel.Name, Platform.trimMessage(message, this.Message_Limit), options.replyTo ?? null);
+		const channel = Channel.getBySpecificId(broadcasterId, this);
+		if (!channel) {
+			console.warn("[twitch] Senden ohne bekannten Channel nicht moeglich", { broadcasterId });
 			return;
 		}
 
-		const json = {
-			broadcaster_id: broadcasterId,
-			sender_id: this.selfId,
-			message: Platform.trimMessage(message, this.Message_Limit),
-			...(options.replyTo ? { reply_parent_message_id: options.replyTo } : {})
-		};
-
-		let response = null;
-		if (shouldSendAsApp(this.#appSendBlocked, broadcasterId)) {
-			response = await core.Got.get("HelixApp")<SendResponse>({ method: "POST", url: "chat/messages", json });
-			if (response.statusCode === 401) {
-				await invalidateAppToken();
-				response = await core.Got.get("HelixApp")<SendResponse>({ method: "POST", url: "chat/messages", json });
-			}
-			if (response.statusCode === 401 || response.statusCode === 403) {
-				this.#appSendBlocked.set(broadcasterId, Date.now() + APP_SEND_RETRY);
-				response = null;
-			}
-		}
-
-		if (!response) {
-			response = await core.Got.get("Helix")<SendResponse>({ method: "POST", url: "chat/messages", json });
-			if (response.statusCode === 401) {
-				await invalidateUserToken();
-				response = await core.Got.get("Helix")<SendResponse>({ method: "POST", url: "chat/messages", json });
-			}
-		}
-
-		const result = response.body.data?.[0];
-		if (!response.ok || !result) {
-			console.warn("[twitch] Senden fehlgeschlagen", { broadcasterId, statusCode: response.statusCode, body: response.body });
-			return;
-		}
-
-		this.#rememberSent(result.message_id);
-		if (!result.is_sent) {
-			console.warn("[twitch] Nachricht verworfen", { broadcasterId, reason: result.drop_reason });
-
-			const code = result.drop_reason?.code ?? "";
-			const channel = Channel.getBySpecificId(broadcasterId, this);
-			if (channel && CHANNEL_STATE_DROP_CODES.has(code)) {
-				sb.ChatModule.dispatch("channelState", { platform: this, channel, msgId: code, text: result.drop_reason?.message ?? "" });
-			}
-		}
+		await this.send(message, channel, options);
 	}
 
 	/** Whisper ueber Helix (Scope user:manage:whispers) - fuer private Reminder u. a. */
@@ -339,18 +187,8 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 	}
 
 	destroy () {
-		this.#server?.close();
-		this.#server = null;
-	}
-
-	#rememberSent (messageId: string) {
-		this.#sentMessages.add(messageId);
-		if (this.#sentMessages.size > SENT_MESSAGE_MEMORY) {
-			const oldest = this.#sentMessages.values().next().value;
-			if (oldest) {
-				this.#sentMessages.delete(oldest);
-			}
-		}
+		this.#follows.stop();
+		ircReader.stop();
 	}
 
 	/** Twitch liefert bei Wiederholungen dieselbe Message-ID; true = schon gesehen */
@@ -372,122 +210,9 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 		return false;
 	}
 
-	async #startWebhookServer () {
-		const { port } = this.config.webhook as { port: number; };
-		this.#server = createServer((req, res) => {
-			this.#handleRequest(req, res).catch((e: unknown) => {
-				console.error("[twitch] Webhook-Fehler", e);
-				if (!res.headersSent) {
-					res.writeHead(500).end();
-				}
-			});
-		});
-
-		await new Promise<void>((resolve, reject) => {
-			this.#server?.once("error", reject);
-			// Nur lokal, nginx leitet von aussen weiter
-			this.#server?.listen(port, "127.0.0.1", () => resolve());
-		});
-
-		console.log(`[twitch] EventSub-Webhook lauscht auf 127.0.0.1:${port}`);
-	}
-
-	async #handleRequest (req: IncomingMessage, res: ServerResponse) {
-		if (req.method !== "POST") {
-			res.writeHead(405).end();
-			return;
-		}
-
-		const chunks: Buffer[] = [];
-		let size = 0;
-		for await (const chunk of req) {
-			size += (chunk as Buffer).length;
-			if (size > MAX_BODY_SIZE) {
-				res.writeHead(413).end();
-				return;
-			}
-
-			chunks.push(chunk as Buffer);
-		}
-
-		const rawBody = Buffer.concat(chunks).toString("utf8");
-		const header = (name: string) => {
-			const value = req.headers[name];
-			return (typeof value === "string") ? value : "";
-		};
-
-		const messageId = header(EVENTSUB_HEADERS.id);
-		const timestamp = header(EVENTSUB_HEADERS.timestamp);
-		const signature = header(EVENTSUB_HEADERS.signature);
-		if (!messageId || !verifyEventSubSignature(TwitchPlatform.secret, messageId, timestamp, rawBody, signature)) {
-			res.writeHead(403).end();
-			return;
-		}
-		else if (!isEventSubTimestampFresh(timestamp)) {
-			res.writeHead(204).end();
-			return;
-		}
-
-		const body = JSON.parse(rawBody) as EventSubNotification & { challenge?: string; };
-		const type = header(EVENTSUB_HEADERS.type);
-
-		if (type === "webhook_callback_verification") {
-			res.writeHead(200, { "Content-Type": "text/plain" }).end(body.challenge ?? "");
-			return;
-		}
-
-		// Sofort bestaetigen, Twitch wartet sonst und wiederholt
-		res.writeHead(204).end();
-
-		if (type === "revocation") {
-			console.warn("[twitch] EventSub-Abo widerrufen", body.subscription);
-
-			// user_removed = Broadcaster gesperrt/geloescht (sb-v2: NOTICE msg_channel_suspended beim Join-Versuch)
-			const subscription = body.subscription as EventSubNotification["subscription"] & { status?: string; };
-			const channel = Channel.getBySpecificId(subscription.condition.broadcaster_user_id ?? "", this);
-			if (channel && subscription.status === "user_removed") {
-				sb.ChatModule.dispatch("channelState", { platform: this, channel, msgId: "msg_channel_suspended", text: subscription.type });
-			}
-			return;
-		}
-		else if (type !== "notification" || this.#isDuplicate(messageId)) {
-			return;
-		}
-
-		await this.#handleNotification(body);
-	}
-
-	async #handleNotification (body: EventSubNotification) {
-		const subscriptionType = body.subscription.type;
-		if (subscriptionType === "channel.chat.message") {
-			await this.#handleChatMessage(body.event);
-		}
-		else if (subscriptionType === "channel.chat.notification") {
-			this.#handleChatNotification(body.event as ChatNotificationEvent);
-		}
-		else if (subscriptionType === "channel.follow") {
-			const event = body.event as FollowEvent;
-			const channel = Channel.getBySpecificId(event.broadcaster_user_id, this);
-			if (channel) {
-				sb.ChatModule.dispatch("follow", {
-					platform: this,
-					channel,
-					userId: event.user_id,
-					userName: event.user_login,
-					userDisplayName: event.user_name
-				});
-			}
-		}
-		else if (subscriptionType === "stream.online" || subscriptionType === "stream.offline") {
-			const event = body.event as StreamEvent;
-			this.setStreamState(event.broadcaster_user_id, subscriptionType === "stream.online");
-		}
-	}
-
-	/** Live-Status aus stream.online/offline (EventSub) oder stream-up/-down (PubSub, transport "irc") */
+	/** Live-Status aus PubSub (stream-up/-down); PubSub meldet teils mehrfach */
 	setStreamState (broadcasterId: string, online: boolean) {
-		// PubSub meldet stream-up/-down teils mehrfach
-		if (this.usesIrc && online === this.#liveIds.has(broadcasterId)) {
+		if (online === this.#liveIds.has(broadcasterId)) {
 			return;
 		}
 		if (online) {
@@ -503,7 +228,7 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 		}
 	}
 
-	/** Sub/Resub/Gift/Raid aus EventSub oder IRC (USERNOTICE) */
+	/** Sub/Resub/Gift/Raid aus IRC (USERNOTICE) */
 	#handleChatNotification (event: ChatNotificationEvent) {
 		// Shared Chat: nur am Ursprung
 		if (event.source_broadcaster_user_id && event.source_broadcaster_user_id !== event.broadcaster_user_id) {
@@ -517,7 +242,7 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 		}
 	}
 
-	/** Erstnachricht: nur IRC liefert das first-msg-Kennzeichen, EventSub kennt es nicht */
+	/** Erstnachricht: nur IRC liefert das first-msg-Kennzeichen */
 	#isFirstMessage (input: { message_id: string; }) {
 		return this.#ircFirstMessage.get(input.message_id) ?? false;
 	}
@@ -533,17 +258,18 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 			return;
 		}
 
-		// Dieselbe Chat-Nachricht ueber EventSub und IRC (Channel bekam Mod-Rechte, IRC liest noch mit) nur einmal
+		// Dieselbe Nachricht kann ueber mehrere IRC-Verbindungen doppelt ankommen
 		if (this.#isDuplicate(`chat:${input.message_id}`)) {
-			return;
-		}
-
-		if (this.#sentMessages.has(input.message_id)) {
 			return;
 		}
 
 		const channel = Channel.getBySpecificId(input.broadcaster_user_id, this);
 		if (!channel || channel.Mode === "Inactive") {
+			return;
+		}
+
+		// Vom Bot gerade selbst gesendet (Echo aus dem IRC-Chat)
+		if (input.chatter_user_id === this.selfId && this.#isOwnEcho(channel, input.message?.text ?? "")) {
 			return;
 		}
 

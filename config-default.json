@@ -57,10 +57,6 @@
 			"selfId": "1153381727",
 			"messageLimit": 500,
 			"platform": {
-				"webhook": {
-					"port": 11180,
-					"publicUrl": "https://bot.alexmoderat.eu/selfbot-eventsub/webhook"
-				},
 				"dedupeWindow": 600000
 			}
 		},

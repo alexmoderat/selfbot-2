@@ -15,17 +15,9 @@ const twitchPlatformSchema = z.object({
 	selfId: z.string(),
 	messageLimit: z.int().positive(),
 	platform: z.object({
-		// "eventsub" (Standard): Chat und Stream-Status per EventSub-Webhook, gesendet ueber Helix.
-		// "irc": Chat lesen und senden per IRC, Stream-Status per PubSub, kein Webhook (Gabriels Bot, 30.10.2026)
-		transport: z.enum(["eventsub", "irc"]).default("eventsub"),
-		// Lokaler HTTP-Server fuer EventSub-Webhooks, nginx leitet publicUrl dorthin weiter (nur transport "eventsub")
-		webhook: z.object({
-			port: z.int().positive(),
-			publicUrl: z.url()
-		}).optional(),
 		// Zeitspanne, in der eine bereits gesehene Message-ID verworfen wird (Twitch liefert ggf. doppelt)
 		dedupeWindow: z.int().positive()
-	}).refine(i => i.transport === "irc" || i.webhook, { message: "webhook is required for transport \"eventsub\"" })
+	})
 });
 
 const netPlatformSchema = z.object({

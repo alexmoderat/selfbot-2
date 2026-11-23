@@ -1,8 +1,7 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
 import { SupiError } from "supi-core";
 
 // Twitch-Hilfsfunktionen wie Supibots platforms/twitch-utils.ts:
-// Tokens, EventSub-Webhook-Pruefung und Abo-Verwaltung.
+// Tokens, Event-Typen und Helix-Abfragen (IRC, PubSub und EventSub-WebSocket, kein Webhook).
 
 export type TwitchBadge = { set_id: string; id: string; info: string; };
 export type TwitchMessageData = {
@@ -135,40 +134,6 @@ export const invalidateAppToken = async () => {
 	await core.Cache.setByPrefix(APP_TOKEN_KEY, null, { expiry: 1 });
 };
 
-/**
- * Bot-Badge (wie Supibot): chat/messages mit App-Token, Account hat user:bot erlaubt. Twitch nimmt das nur an, wenn
- * der Account im Channel Mod ist oder der Broadcaster channel:bot erlaubt hat - sonst 403, dann per User-Token
- * (ohne Badge). Channels, in denen der App-Weg scheiterte, eine Stunde direkt per User-Token.
- */
-export const APP_SEND_RETRY = 60 * 60_000;
-export const shouldSendAsApp = (appBlocked: ReadonlyMap<string, number>, broadcasterId: string, now = Date.now()) => (
-	(appBlocked.get(broadcasterId) ?? 0) <= now
-);
-
-/* ---------- EventSub-Webhook ---------- */
-
-export const EVENTSUB_HEADERS = {
-	id: "twitch-eventsub-message-id",
-	timestamp: "twitch-eventsub-message-timestamp",
-	signature: "twitch-eventsub-message-signature",
-	type: "twitch-eventsub-message-type",
-	subscriptionType: "twitch-eventsub-subscription-type"
-} as const;
-
-/** Twitch-Vorgabe: HMAC-SHA256 ueber id + timestamp + body, Vergleich in konstanter Zeit */
-export const verifyEventSubSignature = (secret: string, messageId: string, timestamp: string, rawBody: string, signature: string): boolean => {
-	const expected = `sha256=${createHmac("sha256", secret).update(messageId + timestamp + rawBody).digest("hex")}`;
-	const a = Buffer.from(expected);
-	const b = Buffer.from(signature);
-	return a.length === b.length && timingSafeEqual(a, b);
-};
-
-/** Nachrichten aelter als 10 Minuten verwerfen (Replay-Schutz laut Twitch-Doku) */
-export const isEventSubTimestampFresh = (timestamp: string, now: number = Date.now()): boolean => {
-	const time = Date.parse(timestamp);
-	return Number.isFinite(time) && Math.abs(now - time) <= 10 * 60_000;
-};
-
 export type ChatMessageEvent = {
 	broadcaster_user_id: string;
 	broadcaster_user_login: string;
@@ -183,11 +148,6 @@ export type ChatMessageEvent = {
 	reply: { parent_message_id: string; } | null;
 	source_broadcaster_user_id?: string | null;
 };
-export type StreamEvent = {
-	broadcaster_user_id: string;
-	broadcaster_user_login: string;
-};
-
 export type ChatNotificationEvent = {
 	broadcaster_user_id: string;
 	chatter_user_id: string;
@@ -206,11 +166,6 @@ export type FollowEvent = {
 	user_id: string;
 	user_login: string;
 	user_name: string;
-};
-
-export type EventSubNotification = {
-	subscription: { id: string; type: string; version: string; condition: Record<string, string>; };
-	event: unknown;
 };
 
 export const isChatMessageEvent = (input: unknown): input is ChatMessageEvent => {
@@ -291,122 +246,6 @@ export const toUsernotice = (event: ChatNotificationEvent) => {
 export const stripReplyMention = (text: string, isReply: boolean): string => (
 	(isReply) ? text.replace(/^@\S+\s+/, "") : text
 );
-
-/* ---------- EventSub-Abos ---------- */
-
-export type SubscriptionData = {
-	id: string;
-	status: string;
-	type: string;
-	version: string;
-	condition: Record<string, string>;
-	transport: { method: string; callback?: string; };
-};
-
-export const fetchSubscriptions = async (): Promise<SubscriptionData[]> => {
-	const result: SubscriptionData[] = [];
-	let cursor: string | undefined;
-	do {
-		const response = await core.Got.get("HelixApp")<{ data: SubscriptionData[]; pagination?: { cursor?: string; }; }>({
-			url: "eventsub/subscriptions",
-			searchParams: (cursor) ? { after: cursor } : {}
-		});
-
-		if (!response.ok) {
-			throw new SupiError({ message: "Could not fetch EventSub subscriptions", args: { statusCode: response.statusCode } });
-		}
-
-		result.push(...response.body.data);
-		cursor = response.body.pagination?.cursor;
-	} while (cursor);
-
-	return result;
-};
-
-/** "forbidden" = 403: Bot nicht Mod / kein channel:bot - bringt erst nach einer Rechte-Aenderung etwas */
-export type SubscriptionResult = "ok" | "forbidden" | "failed";
-
-export const createSubscription = async (
-	type: string,
-	version: string,
-	condition: Record<string, string>,
-	callback: string,
-	secret: string
-): Promise<SubscriptionResult> => {
-	const response = await core.Got.get("HelixApp")<{ data: SubscriptionData[]; message?: string; }>({
-		method: "POST",
-		url: "eventsub/subscriptions",
-		json: {
-			type,
-			version,
-			condition,
-			transport: { method: "webhook", callback, secret }
-		}
-	});
-
-	// 409 = existiert bereits, das ist fuer uns Erfolg
-	if (response.ok || response.statusCode === 409) {
-		return "ok";
-	}
-	// 403 einzeilig: in Nicht-Mod-Channels erwartet, sonst fuellten 22 Channels x 2 Abos alle 2 min das Fehlerlog
-	if (response.statusCode === 403) {
-		console.warn(`[twitch] EventSub-Abo ${type} fuer ${condition.broadcaster_user_id} abgelehnt (403, keine Rechte)`);
-		return "forbidden";
-	}
-
-	console.warn("EventSub-Abo fehlgeschlagen", { type, condition, statusCode: response.statusCode, body: response.body });
-	return "failed";
-};
-
-/**
- * Nach einem 403 dasselbe Abo erst nach 6 h wieder versuchen (auto-join gleicht alle 2 min ab). Der Chat laeuft so
- * lange ueber IRC; nach einem Neustart wird sofort neu versucht.
- */
-export const FORBIDDEN_SUBSCRIPTION_RETRY = 6 * 60 * 60_000;
-export const subscriptionKey = (sub: { type: string; condition: Record<string, string>; }) => (
-	`${sub.type}:${Object.entries(sub.condition).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join(",")}`
-);
-export const filterRetryDue = <T extends { type: string; condition: Record<string, string>; }>(
-	subs: readonly T[],
-	forbiddenUntil: ReadonlyMap<string, number>,
-	now = Date.now()
-): T[] => subs.filter(sub => (forbiddenUntil.get(subscriptionKey(sub)) ?? 0) <= now);
-
-export const deleteSubscription = async (id: string) => {
-	const response = await core.Got.get("HelixApp")({
-		method: "DELETE",
-		url: "eventsub/subscriptions",
-		searchParams: { id },
-		responseType: "text"
-	});
-
-	return response.ok;
-};
-
-/** Abos, die jeder gejointe Channel braucht */
-export const getChannelSubscriptionDefinitions = (broadcasterId: string, selfId: string) => [
-	{ type: "channel.chat.message", version: "1", condition: { broadcaster_user_id: broadcasterId, user_id: selfId } },
-	{ type: "stream.online", version: "1", condition: { broadcaster_user_id: broadcasterId } },
-	{ type: "stream.offline", version: "1", condition: { broadcaster_user_id: broadcasterId } },
-	{ type: "channel.chat.notification", version: "1", condition: { broadcaster_user_id: broadcasterId, user_id: selfId } }
-] as const;
-
-/** channel.follow v2 braucht moderator:read:followers - nur fuer Channels mit Follow-Schutz (wie sb-v2s follow-announce) */
-export const getFollowSubscriptionDefinition = (broadcasterId: string, selfId: string) => (
-	{ type: "channel.follow", version: "2", condition: { broadcaster_user_id: broadcasterId, moderator_user_id: selfId } }
-);
-
-/** Vergleich Soll/Ist: welche Abos fehlen fuer unseren Callback */
-export const findMissingSubscriptions = <T extends { type: string; condition: Record<string, string>; }>(
-	wanted: readonly T[],
-	existing: readonly SubscriptionData[],
-	callback: string
-): T[] => wanted.filter(want => !existing.some(have => (
-	have.type === want.type
-	&& have.transport.callback === callback
-	&& have.status === "enabled"
-	&& Object.entries(want.condition).every(([key, value]) => have.condition[key] === value)
-)));
 
 /* ---------- Helix-Abfragen ---------- */
 

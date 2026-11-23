@@ -11,6 +11,11 @@ bleibt auf `main` unverändert, bis der Neubau Feature-Parität hat. DB-Daten in
 - Das Moderationsmodul ist daher Eigenbau und wird aus dem bisherigen selfbot
   (`singletons/moderation*.ts`, `chat-modules/*`) abgeleitet und sauber neu geschnitten.
 
+## Event-Quellen (23.11.2026)
+Nur **IRC** (@kararty/dank-twitch-irc, wie DontAddThisBot: Chat lesen/senden, USERNOTICE), **PubSub**
+(wss://pubsub-edge.twitch.tv wie scriptorex: Stream-Status, Mod-Aktionen, AutoMod, Channel-Points) und
+**EventSub-WebSocket** nur für `channel.follow`. Kein EventSub-Webhook, kein Hermes, kein CatQuery.
+
 ## Phasen
 1. **Kern:** master, Config, Plattform Twitch, Command-/Chat-Modul-/Cron-Klassen, Router. (Supibot-Struktur)
 2. **Banphrases:** Supibots `Banphrase`-Klasse als Basis (Typen: Pajbot-API, intern, Regex), Ausgabeprüfung

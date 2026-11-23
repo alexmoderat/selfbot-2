@@ -27,10 +27,10 @@ Router-Komfort aus sb-v2 bleibt im Kern: Zweit-Prefix `!` für `no-prefix`, Usag
   `crons/index.ts`.
 - `classes/` — Command, Context, ChatModuleManager, Cron, Channel, User, Datenschalter
   (`custom-data-properties.ts`: jede neue Channel-/User-Eigenschaft dort mit Typ deklarieren).
-- `platforms/` — `twitch.ts` (EventSub-Webhook, Senden über Helix), `twitch-utils.ts`
-  (Tokens, Signaturprüfung, Abos), `net.ts` (Debug-Konsole), `template.ts` (gemeinsamer Ablauf).
+- `platforms/` — `twitch.ts` (IRC lesen/senden, PubSub, Follows per EventSub-WebSocket, kein Webhook), `twitch-utils.ts`
+  (Tokens, Event-Typen, Helix-Abfragen), `net.ts` (Debug-Konsole), `template.ts` (gemeinsamer Ablauf).
 - `gots/` — HTTP-Clients über supi-core GotRegistry (`Global`, `Helix` = User-Token,
-  `HelixApp` = App-Token für EventSub).
+  `HelixApp` = App-Token).
 - `init/` — Schema-Definitionen und `init/script.ts` (`yarn init-database`).
 - `utils/` — reine Helfer ohne Netzwerk/DB. `tests/` — `node:test`.
 
@@ -45,7 +45,7 @@ Router-Komfort aus sb-v2 bleibt im Kern: Zweit-Prefix `!` für `no-prefix`, Usag
 - Chat-Antworten Englisch im Supibot-Stil, Kommentare und Logs Deutsch.
 - Datenbank: eigene Schemas `selfbot_core` (Kern) und `selfbot_data` (Features) auf der lokalen
   MariaDB, Tabellen PascalCase, InnoDB, utf8mb4. Redis-DB 9.
-- Alle Server (Webhook, API, Konsole) binden an `127.0.0.1`; von außen nur über nginx.
+- Alle Server (API, Konsole) binden an `127.0.0.1`; von außen nur über nginx.
 - Eigene Twitch-App (Client ID), nicht die von sb-v2 oder Supibot.
 - Commits auf Deutsch wie in sb-v2 (`feat: …`, `fix: …`), Tests im selben Commit.
 
