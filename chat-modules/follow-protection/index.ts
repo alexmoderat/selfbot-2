@@ -45,6 +45,7 @@ export default defineChatModule({
 				return;
 			}
 
+			console.log(`[follow-protection] Follow: ${userName} in #${channel.Name}`);
 			await checkFollowBot(channel, userId, userName);
 		}
 	}
