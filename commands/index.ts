@@ -13,20 +13,26 @@ import BanstatsCommand from "./banstats/index.ts";
 import BotwebsiteCommand from "./botwebsite/index.ts";
 import BpstatsCommand from "./bpstats/index.ts";
 import ChattersCommand from "./chatters/index.ts";
+import CheckhoursstreamedcategoryCommand from "./checkhoursstreamedcategory/index.ts";
 import CoinflipCommand from "./coinflip/index.ts";
 import CrossbanCommand from "./crossban/index.ts";
 import CrossbanoptinCommand from "./crossbanoptin/index.ts";
 import CustomcmdCommand from "./customcmd/index.ts";
+import DaysstreamedCommand from "./daysstreamed/index.ts";
 import DebugCommand from "./debug/index.ts";
 import FollowageCommand from "./followage/index.ts";
 import FollowersCommand from "./followers/index.ts";
 import FollowprotectionCommand from "./followprotection/index.ts";
 import GetprofilepictureCommand from "./getprofilepicture/index.ts";
+import HoursstreamedCommand from "./hoursstreamed/index.ts";
+import HoursstreamedcategoriesCommand from "./hoursstreamedcategories/index.ts";
 import HowCommand from "./how/index.ts";
+import HowmanystreamCommand from "./howmanystream/index.ts";
 import IsbannedCommand from "./isbanned/index.ts";
 import LangmodCommand from "./langmod/index.ts";
 import LastclipsCommand from "./lastclips/index.ts";
 import LastlineCommand from "./lastline/index.ts";
+import LastliveCommand from "./lastlive/index.ts";
 import MassbanCommand from "./massban/index.ts";
 import MasspingCommand from "./massping/index.ts";
 import MathCommand from "./math/index.ts";
@@ -51,6 +57,9 @@ import SetgameCommand from "./setgame/index.ts";
 import SetprefixCommand from "./setprefix/index.ts";
 import SettitleCommand from "./settitle/index.ts";
 import SightingsCommand from "./sightings/index.ts";
+import StreaktrackCommand from "./streaktrack/index.ts";
+import StreamerstreakCommand from "./streamerstreak/index.ts";
+import StreaminfoschangeCommand from "./streaminfoschange/index.ts";
 import SubraidCommand from "./subraid/index.ts";
 import SubscribeCommand from "./subscribe/index.ts";
 import SubtrackerCommand from "./subtracker/index.ts";
@@ -62,6 +71,8 @@ import TranslateCommand from "./translate/index.ts";
 import UserCommand from "./user/index.ts";
 import UsertimezonesetCommand from "./usertimezoneset/index.ts";
 import VanishCommand from "./vanish/index.ts";
+import ViewerstreakstartCommand from "./viewerstreakstart/index.ts";
+import VsallCommand from "./vsall/index.ts";
 import WeatherCommand from "./weather/index.ts";
 import WhenbotbansCommand from "./whenbotbans/index.ts";
 import WhoisliveCommand from "./whoislive/index.ts";
@@ -80,20 +91,26 @@ export const commandDefinitions: CommandDefinition[] = [
 	BotwebsiteCommand,
 	BpstatsCommand,
 	ChattersCommand,
+	CheckhoursstreamedcategoryCommand,
 	CoinflipCommand,
 	CrossbanCommand,
 	CrossbanoptinCommand,
 	CustomcmdCommand,
+	DaysstreamedCommand,
 	DebugCommand,
 	FollowageCommand,
 	FollowersCommand,
 	FollowprotectionCommand,
 	GetprofilepictureCommand,
+	HoursstreamedCommand,
+	HoursstreamedcategoriesCommand,
 	HowCommand,
+	HowmanystreamCommand,
 	IsbannedCommand,
 	LangmodCommand,
 	LastclipsCommand,
 	LastlineCommand,
+	LastliveCommand,
 	MassbanCommand,
 	MasspingCommand,
 	MathCommand,
@@ -118,6 +135,9 @@ export const commandDefinitions: CommandDefinition[] = [
 	SetprefixCommand,
 	SettitleCommand,
 	SightingsCommand,
+	StreaktrackCommand,
+	StreamerstreakCommand,
+	StreaminfoschangeCommand,
 	SubraidCommand,
 	SubscribeCommand,
 	SubtrackerCommand,
@@ -129,6 +149,8 @@ export const commandDefinitions: CommandDefinition[] = [
 	UserCommand,
 	UsertimezonesetCommand,
 	VanishCommand,
+	ViewerstreakstartCommand,
+	VsallCommand,
 	WeatherCommand,
 	WhenbotbansCommand,
 	WhoisliveCommand

@@ -1,7 +1,11 @@
 import type { CronDefinition } from "../classes/cron.ts";
 
+import LiveRecordCron from "./live-record/index.ts";
 import SightingCleanupCron from "./sighting-cleanup/index.ts";
+import StreamerStreakCron from "./streamer-streak/index.ts";
 
 export const cronDefinitions: CronDefinition[] = [
-	SightingCleanupCron
+	LiveRecordCron,
+	SightingCleanupCron,
+	StreamerStreakCron
 ];

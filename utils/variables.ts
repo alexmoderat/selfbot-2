@@ -2,6 +2,8 @@ import { baseUrl } from "./user-tokens.ts";
 import { getStreamInfo, type LiveInfo, type OfflineInfo } from "./stream-info.ts";
 import { getTopGames, getTopStreams } from "./top-data.ts";
 import { getUserData, type UserData } from "./user-data.ts";
+import { getLastLive, type LastLiveData } from "./lastlive-data.ts";
+import { getViewerStreak, type ViewerStreakData } from "./viewerstreak-data.ts";
 
 /**
  * Variablen und Bedingungen fuer Custom Commands (aus dem Live-Bot, util/live-variables.js). Werte werden nur geholt, wenn
@@ -19,8 +21,8 @@ import { getUserData, type UserData } from "./user-data.ts";
  *   {live_count} {live_list} {live_viewers} - gerade live unter den Channels des Bots, Liste "@x [2h] // @y [15m]"
  *   {bot_url}                             - Basis-Link der Bot-Website
  *
- * Weitere Gruppen ({ll_*}, {vs_*}, {s_*}, {record_*}) kommen mit dem Stream-Tracking und werden ueber registerVariable()
- * ergaenzt. Bedingungen: {if name}...{else}...{/if}, {if name=wert}, {if name!=wert} (wahr = nicht leer und nicht 0),
+ * Dazu {ll_*} (zuletzt live), {vs_*} (Watch-Streak), {record_*} und {viewers_record*} (Rekorde aus dem Cron live-record).
+ * Weitere Gruppen ({s_*}: zuletzt gesehen, braucht den Chat-Log) werden ueber registerVariable() ergaenzt. Bedingungen: {if name}...{else}...{/if}, {if name=wert}, {if name!=wert} (wahr = nicht leer und nicht 0),
  * verschachtelbar. Unbekannte Variablen bleiben unveraendert im Text stehen.
  */
 export type VariableContext = {
@@ -98,6 +100,26 @@ const userData = async (args: string[], ctx: VariableContext): Promise<UserData>
 };
 const uField = (key: keyof UserData): VariableResolver => async (args, ctx) => String((await userData(args, ctx))[key] ?? "");
 
+const lastLive = async (args: string[], ctx: VariableContext): Promise<LastLiveData> => {
+	if (!ctx.memo.has("ll")) {
+		ctx.memo.set("ll", await getLastLive(argOf(args, 0).toLowerCase() || ctx.channel || "", ctx.channel));
+	}
+
+	return ctx.memo.get("ll") as LastLiveData;
+};
+const llField = (key: keyof LastLiveData): VariableResolver => async (args, ctx) => String((await lastLive(args, ctx))[key] ?? "");
+
+const viewerStreak = async (args: string[], ctx: VariableContext): Promise<ViewerStreakData> => {
+	if (!ctx.memo.has("vs")) {
+		ctx.memo.set("vs", await getViewerStreak({ userRaw: args[0], channelName: ctx.channel, channelId: ctx.twitchId, senderName: ctx.sender?.name }));
+	}
+
+	return ctx.memo.get("vs") as ViewerStreakData;
+};
+const vsField = (key: keyof ViewerStreakData): VariableResolver => async (args, ctx) => String((await viewerStreak(args, ctx))[key] ?? "");
+
+const recordDate = (achieved: unknown) => (achieved) ? formatRecordDate(new Date(Number((achieved as { valueOf (): number; }).valueOf()))) : "never";
+
 const topStreams = async (args: string[], ctx: VariableContext) => {
 	if (!ctx.memo.has("ts")) {
 		ctx.memo.set("ts", await getTopStreams(args.join(" ").trim()));
@@ -137,6 +159,16 @@ const USER_FIELDS: Record<string, keyof UserData> = {
 };
 
 export const VARIABLES: Record<string, VariableResolver> = {
+	...Object.fromEntries((["kind", "channel", "own", "start", "length", "prev", "year", "when", "ago", "date", "count", "sessions", "total", "dayword"] as const).map(key => [`ll_${key}`, llField(key)])),
+	...Object.fromEntries((["kind", "hint", "login", "channel", "value", "seen", "best"] as const).map(key => [`vs_${key}`, vsField(key)])),
+	record_count: async () => String((await sb.modules.channelStats.getRecord("live_channels"))?.Value ?? 0),
+	record_date: async () => recordDate((await sb.modules.channelStats.getRecord("live_channels"))?.Achieved),
+	record_channels: async () => ((await sb.modules.channelStats.getRecord("live_channels"))?.Channels ?? [])
+		.map(i => (typeof i === "string") ? i : i.login).sort((a, b) => a.localeCompare(b)).map(i => `@${i}`).join(" "),
+	viewers_record: async () => String((await sb.modules.channelStats.getRecord("live_viewers"))?.Value ?? 0),
+	viewers_record_date: async () => recordDate((await sb.modules.channelStats.getRecord("live_viewers"))?.Achieved),
+	viewers_record_channels: async () => ((await sb.modules.channelStats.getRecord("live_viewers"))?.Channels ?? [])
+		.map(i => (typeof i === "string") ? `@${i}` : `@${i.login} [${i.viewers}]`).join(SEPARATOR),
 	...Object.fromEntries(Object.entries(USER_FIELDS).map(([name, key]) => [`u_${name}`, uField(key)])),
 	top_games: async () => await getTopGames(),
 	ts_kind: async (args, ctx) => (await topStreams(args, ctx)).kind,

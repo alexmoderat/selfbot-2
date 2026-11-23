@@ -20,6 +20,8 @@ import { Platform } from "./platforms/template.ts";
 import { ModerationModule } from "./singletons/moderation-module.ts";
 import * as customCommands from "./singletons/custom-commands.ts";
 import * as triggerCommands from "./singletons/trigger-commands.ts";
+import * as channelStats from "./singletons/channel-stats.ts";
+import * as streamTracking from "./singletons/stream-tracking.ts";
 
 type ModuleListConfig = {
 	disableAll: boolean;
@@ -37,7 +39,7 @@ interface GlobalSb {
 	Crons: CronWrapper[];
 	Filter: typeof Filter;
 	/** Zustand der Module fuer den debug-Command, z. B. "sb js sb.modules.moderation" */
-	modules: { moderation: ModerationModule; customCommands: typeof customCommands; triggerCommands: typeof triggerCommands; };
+	modules: { moderation: ModerationModule; customCommands: typeof customCommands; triggerCommands: typeof triggerCommands; channelStats: typeof channelStats; streamTracking: typeof streamTracking; };
 	Platform: typeof Platform;
 	Reminder: typeof Reminder;
 	User: typeof User;
@@ -128,7 +130,9 @@ globalThis.sb = {
 	modules: {
 		moderation: new ModerationModule(),
 		customCommands,
-		triggerCommands
+		triggerCommands,
+		channelStats,
+		streamTracking
 	},
 	Platform,
 	Reminder,
