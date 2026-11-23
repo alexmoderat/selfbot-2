@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { Query } from "supi-core";
 
-const SCHEMAS = ["selfbot2_core", "selfbot2_data"] as const;
+const SCHEMAS = ["selfbot2_core", "selfbot2_data", "selfbot2_chat_line"] as const;
 
 // Reihenfolge wegen Fremdschluesseln
 const DEFINITIONS = [
@@ -29,6 +29,7 @@ const DEFINITIONS = [
 	"selfbot2_data/tables/Custom_Command",
 	"selfbot2_data/tables/Trigger_Command",
 	"selfbot2_data/tables/Raid_Subscriber",
+	"selfbot2_data/tables/Message_Meta_User_Alias",
 	"selfbot2_data/tables/Suggestion",
 	"selfbot2_data/tables/Bot_Record",
 	"selfbot2_data/tables/Category_Day_Range",

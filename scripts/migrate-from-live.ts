@@ -57,6 +57,7 @@ const SPECS: Spec[] = [
 		expand: { table: "User_Alias_Data", schema: "selfbot2_core", keyColumn: "User_Alias", idOf: r => r._id, data: r => r.data, types: userDataSchema }
 	},
 	{ pg: "channelChatModules", target: "Channel_Chat_Module", schema: "selfbot2_core", overrides: { Channel: "channelId", Chat_Module: "module", Specific_Arguments: "args" } },
+	{ pg: "messageMetaUserAlias", target: "Message_Meta_User_Alias", schema: "selfbot2_data" },
 	{ pg: "afks", target: "AFK", schema: "selfbot2_core", overrides: { User_Alias: "userId", Interrupted_ID: "interruptedId" } },
 	{ pg: "filters", target: "Filter", schema: "selfbot2_core", overrides: { User_Alias: "userId", Channel: "channelId" }, constants: { Platform: 1 } },
 	{ pg: "reminderHistory", target: "Reminder_History", schema: "selfbot2_core", overrides: { Channel: "channelId" }, constants: { Platform: 1 } },

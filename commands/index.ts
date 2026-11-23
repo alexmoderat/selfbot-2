@@ -15,11 +15,16 @@ import BpstatsCommand from "./bpstats/index.ts";
 import ChattersCommand from "./chatters/index.ts";
 import CheckhoursstreamedcategoryCommand from "./checkhoursstreamedcategory/index.ts";
 import CoinflipCommand from "./coinflip/index.ts";
+import CountlineCommand from "./countline/index.ts";
+import CountlinechannelCommand from "./countlinechannel/index.ts";
+import CountlinetotalCommand from "./countlinetotal/index.ts";
 import CrossbanCommand from "./crossban/index.ts";
 import CrossbanoptinCommand from "./crossbanoptin/index.ts";
 import CustomcmdCommand from "./customcmd/index.ts";
 import DaysstreamedCommand from "./daysstreamed/index.ts";
 import DebugCommand from "./debug/index.ts";
+import FirstlineCommand from "./firstline/index.ts";
+import FirstseenCommand from "./firstseen/index.ts";
 import FollowageCommand from "./followage/index.ts";
 import FollowersCommand from "./followers/index.ts";
 import FollowprotectionCommand from "./followprotection/index.ts";
@@ -33,6 +38,8 @@ import LangmodCommand from "./langmod/index.ts";
 import LastclipsCommand from "./lastclips/index.ts";
 import LastlineCommand from "./lastline/index.ts";
 import LastliveCommand from "./lastlive/index.ts";
+import LastseenCommand from "./lastseen/index.ts";
+import LeaderboardCommand from "./leaderboard/index.ts";
 import MassbanCommand from "./massban/index.ts";
 import MasspingCommand from "./massping/index.ts";
 import MathCommand from "./math/index.ts";
@@ -47,6 +54,7 @@ import PingCommand from "./ping/index.ts";
 import PresetCommand from "./preset/index.ts";
 import PyramidCommand from "./pyramid/index.ts";
 import RaidshoutoutCommand from "./raidshoutout/index.ts";
+import RandomlineCommand from "./randomline/index.ts";
 import RemindCommand from "./remind/index.ts";
 import ReminderlistCommand from "./reminderlist/index.ts";
 import RepeatCommand from "./repeat/index.ts";
@@ -57,6 +65,7 @@ import SetgameCommand from "./setgame/index.ts";
 import SetprefixCommand from "./setprefix/index.ts";
 import SettitleCommand from "./settitle/index.ts";
 import SightingsCommand from "./sightings/index.ts";
+import StalkCommand from "./stalk/index.ts";
 import StreaktrackCommand from "./streaktrack/index.ts";
 import StreamerstreakCommand from "./streamerstreak/index.ts";
 import StreaminfoschangeCommand from "./streaminfoschange/index.ts";
@@ -93,11 +102,16 @@ export const commandDefinitions: CommandDefinition[] = [
 	ChattersCommand,
 	CheckhoursstreamedcategoryCommand,
 	CoinflipCommand,
+	CountlineCommand,
+	CountlinechannelCommand,
+	CountlinetotalCommand,
 	CrossbanCommand,
 	CrossbanoptinCommand,
 	CustomcmdCommand,
 	DaysstreamedCommand,
 	DebugCommand,
+	FirstlineCommand,
+	FirstseenCommand,
 	FollowageCommand,
 	FollowersCommand,
 	FollowprotectionCommand,
@@ -111,6 +125,8 @@ export const commandDefinitions: CommandDefinition[] = [
 	LastclipsCommand,
 	LastlineCommand,
 	LastliveCommand,
+	LastseenCommand,
+	LeaderboardCommand,
 	MassbanCommand,
 	MasspingCommand,
 	MathCommand,
@@ -125,6 +141,7 @@ export const commandDefinitions: CommandDefinition[] = [
 	PresetCommand,
 	PyramidCommand,
 	RaidshoutoutCommand,
+	RandomlineCommand,
 	RemindCommand,
 	ReminderlistCommand,
 	RepeatCommand,
@@ -135,6 +152,7 @@ export const commandDefinitions: CommandDefinition[] = [
 	SetprefixCommand,
 	SettitleCommand,
 	SightingsCommand,
+	StalkCommand,
 	StreaktrackCommand,
 	StreamerstreakCommand,
 	StreaminfoschangeCommand,

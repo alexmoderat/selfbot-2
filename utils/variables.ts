@@ -4,6 +4,7 @@ import { getTopGames, getTopStreams } from "./top-data.ts";
 import { getUserData, type UserData } from "./user-data.ts";
 import { getLastLive, type LastLiveData } from "./lastlive-data.ts";
 import { getViewerStreak, type ViewerStreakData } from "./viewerstreak-data.ts";
+import { getStalk, type StalkData } from "./stalk-data.ts";
 
 /**
  * Variablen und Bedingungen fuer Custom Commands (aus dem Live-Bot, util/live-variables.js). Werte werden nur geholt, wenn
@@ -21,8 +22,8 @@ import { getViewerStreak, type ViewerStreakData } from "./viewerstreak-data.ts";
  *   {live_count} {live_list} {live_viewers} - gerade live unter den Channels des Bots, Liste "@x [2h] // @y [15m]"
  *   {bot_url}                             - Basis-Link der Bot-Website
  *
- * Dazu {ll_*} (zuletzt live), {vs_*} (Watch-Streak), {record_*} und {viewers_record*} (Rekorde aus dem Cron live-record).
- * Weitere Gruppen ({s_*}: zuletzt gesehen, braucht den Chat-Log) werden ueber registerVariable() ergaenzt. Bedingungen: {if name}...{else}...{/if}, {if name=wert}, {if name!=wert} (wahr = nicht leer und nicht 0),
+ * Dazu {ll_*} (zuletzt live), {vs_*} (Watch-Streak), {s_*} (zuletzt gesehen), {record_*} und {viewers_record*} (Rekorde aus dem Cron live-record).
+ * {s_*} (zuletzt gesehen, aus den Chat-Meta-Daten) und weitere Gruppen koennen ueber registerVariable() ergaenzt werden. Bedingungen: {if name}...{else}...{/if}, {if name=wert}, {if name!=wert} (wahr = nicht leer und nicht 0),
  * verschachtelbar. Unbekannte Variablen bleiben unveraendert im Text stehen.
  */
 export type VariableContext = {
@@ -118,6 +119,15 @@ const viewerStreak = async (args: string[], ctx: VariableContext): Promise<Viewe
 };
 const vsField = (key: keyof ViewerStreakData): VariableResolver => async (args, ctx) => String((await viewerStreak(args, ctx))[key] ?? "");
 
+const stalk = async (args: string[], ctx: VariableContext): Promise<StalkData> => {
+	if (!ctx.memo.has("s")) {
+		ctx.memo.set("s", await getStalk({ userRaw: argOf(args, 0), senderName: ctx.sender?.name, hasChannel: Boolean(ctx.channel) }));
+	}
+
+	return ctx.memo.get("s") as StalkData;
+};
+const sField = (key: keyof StalkData): VariableResolver => async (args, ctx) => String((await stalk(args, ctx))[key] ?? "");
+
 const recordDate = (achieved: unknown) => (achieved) ? formatRecordDate(new Date(Number((achieved as { valueOf (): number; }).valueOf()))) : "never";
 
 const topStreams = async (args: string[], ctx: VariableContext) => {
@@ -161,6 +171,7 @@ const USER_FIELDS: Record<string, keyof UserData> = {
 export const VARIABLES: Record<string, VariableResolver> = {
 	...Object.fromEntries((["kind", "channel", "own", "start", "length", "prev", "year", "when", "ago", "date", "count", "sessions", "total", "dayword"] as const).map(key => [`ll_${key}`, llField(key)])),
 	...Object.fromEntries((["kind", "hint", "login", "channel", "value", "seen", "best"] as const).map(key => [`vs_${key}`, vsField(key)])),
+	...Object.fromEntries((["kind", "emote", "first", "who", "ago", "channel", "text"] as const).map(key => [`s_${key}`, sField(key)])),
 	record_count: async () => String((await sb.modules.channelStats.getRecord("live_channels"))?.Value ?? 0),
 	record_date: async () => recordDate((await sb.modules.channelStats.getRecord("live_channels"))?.Achieved),
 	record_channels: async () => ((await sb.modules.channelStats.getRecord("live_channels"))?.Channels ?? [])

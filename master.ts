@@ -22,6 +22,7 @@ import * as customCommands from "./singletons/custom-commands.ts";
 import * as triggerCommands from "./singletons/trigger-commands.ts";
 import * as channelStats from "./singletons/channel-stats.ts";
 import * as streamTracking from "./singletons/stream-tracking.ts";
+import { chatLogger } from "./singletons/chat-logger.ts";
 
 type ModuleListConfig = {
 	disableAll: boolean;
@@ -39,7 +40,7 @@ interface GlobalSb {
 	Crons: CronWrapper[];
 	Filter: typeof Filter;
 	/** Zustand der Module fuer den debug-Command, z. B. "sb js sb.modules.moderation" */
-	modules: { moderation: ModerationModule; customCommands: typeof customCommands; triggerCommands: typeof triggerCommands; channelStats: typeof channelStats; streamTracking: typeof streamTracking; };
+	modules: { moderation: ModerationModule; customCommands: typeof customCommands; triggerCommands: typeof triggerCommands; channelStats: typeof channelStats; streamTracking: typeof streamTracking; chatLogger: typeof chatLogger; };
 	Platform: typeof Platform;
 	Reminder: typeof Reminder;
 	User: typeof User;
@@ -132,7 +133,8 @@ globalThis.sb = {
 		customCommands,
 		triggerCommands,
 		channelStats,
-		streamTracking
+		streamTracking,
+		chatLogger
 	},
 	Platform,
 	Reminder,
@@ -149,7 +151,12 @@ for (const platform of Platform.list) {
 	console.timeEnd(`Platform connect: ${platform.name}`);
 }
 
-process.once("SIGINT", () => process.exit(0));
+// pm2 stoppt mit SIGINT: Gepuffertes noch schreiben (bis zu einer Minute Zeilen, fuenf Minuten Meta)
+sb.modules.chatLogger.start();
+process.once("SIGINT", () => {
+	void sb.modules.chatLogger.flush().finally(() => process.exit(0));
+	setTimeout(() => process.exit(0), 1500).unref();
+});
 
 const crons = filterModuleDefinitions<CronDefinition>(cronDefinitions, i => i.name, config.modules.crons);
 sb.Crons = crons.map(i => new CronWrapper(i));

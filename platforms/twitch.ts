@@ -285,6 +285,10 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 		const user = await User.getOrCreate(input.chatter_user_login, { twitchId: input.chatter_user_id });
 		const data = toMessageData(input);
 
+		// Wie Supibot: Meta (letzte Nachricht, Zaehler) und Zeilen-Log vor der Command-Verarbeitung
+		sb.modules.chatLogger.updateLastSeen({ channel, user, message: input.message?.text ?? "" });
+		await sb.modules.chatLogger.push(input.message?.text ?? "", user, channel).catch((e: unknown) => console.warn("[chat-logger]", e));
+
 		const message = stripReplyMention(input.message.text, Boolean(input.reply));
 
 		// Wie Supibot: vor dem Command AFK-Rueckkehr und wartende Reminder pruefen - die Nachricht,
