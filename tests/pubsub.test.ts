@@ -25,3 +25,13 @@ describe("PubSub", () => {
 		assert.deepEqual(parseTopic("raid.2"), { prefix: "raid", broadcasterId: "2" });
 	});
 });
+
+describe("PubSub-Token je Topic", () => {
+	it("Moderator-Topics brauchen das Web-Token, offene nicht", async () => {
+		const { needsWebToken } = await import("../singletons/pubsub.ts");
+		assert.equal(needsWebToken("chat_moderator_actions.1.2"), true);
+		assert.equal(needsWebToken("chatrooms-user-v1.1"), true);
+		assert.equal(needsWebToken("video-playback-by-id.2"), false);
+		assert.equal(needsWebToken("raid.2"), false);
+	});
+});

@@ -60,6 +60,15 @@ export const parseTopic = (topic: string) => {
 	};
 };
 
+/**
+ * Topics mit Benutzerbindung (Moderator-Ansicht) nimmt Twitch nur mit dem Token der Weboberflaeche an (auth-token-Cookie,
+ * client_id kimne78..., laeuft nicht ab); mit dem Token einer eigenen App kommt ERR_BADAUTH (Live-Test 23.11.2026).
+ */
+export const needsWebToken = (topic: string) => {
+	const { prefix } = parseTopic(topic);
+	return topic.split(".").length >= 3 || prefix === "chatrooms-user-v1";
+};
+
 /** MESSAGE-Frame -> Topic und geparste Nutzlast (die Nutzlast steckt als JSON-String in data.message) */
 export const parsePubSubFrame = (raw: string): { type: string; topic?: string; payload?: unknown; nonce?: string; error?: string; } | null => {
 	let frame: { type?: string; nonce?: string; error?: string; data?: { topic?: string; message?: string; }; };
@@ -175,12 +184,13 @@ class Connection {
 			this.#queue.push(...topics);
 			return;
 		}
+		const webToken = process.env.TWITCH_WEB_TOKEN;
 
 		// Ein LISTEN je Topic: lehnt Twitch eines ab (ERR_BADAUTH), gelten die anderen trotzdem
 		for (const topic of topics) {
 			const nonce = crypto.randomBytes(8).toString("hex");
 			this.#pending.set(nonce, [topic]);
-			this.#socket?.send(JSON.stringify({ type: "LISTEN", nonce, data: { topics: [topic], auth_token: token } }));
+			this.#socket?.send(JSON.stringify({ type: "LISTEN", nonce, data: { topics: [topic], auth_token: (webToken && needsWebToken(topic)) ? webToken : token } }));
 		}
 	}
 

@@ -21,7 +21,7 @@ Nur **IRC** (@kararty/dank-twitch-irc, wie DontAddThisBot: Chat lesen/senden, US
 an: `video-playback-by-id`, `hype-train-events-v1`, `predictions-channel-v1`, `community-points-channel-v1`, `raid`,
 `broadcast-settings-update`. Mit **ERR_BADAUTH** abgelehnt: `chat_moderator_actions`, `automod-queue`, `low-trust-users`,
 `shield-mode`, `channel-unban-requests`, `chatrooms-user-v1`. Diese verlangen das Token der Twitch-Weboberflaeche (deshalb
-nutzte sb-v2 Hermes). Mod-Ereignisse brauchen fuer die Moderation daher einen anderen Weg (siehe Phase 3).
+nutzte sb-v2 Hermes). **Mit dem Web-Token** (Cookie `auth-token` von twitch.tv, client_id kimne78..., expires_in 0) werden alle zwoelf Topics angenommen. PubSub nutzt es fuer Topics mit Benutzerbindung (`needsWebToken`), `TWITCH_WEB_TOKEN` in der .env.
 
 ## Phasen
 1. **Kern:** master, Config, Plattform Twitch, Command-/Chat-Modul-/Cron-Klassen, Router. (Supibot-Struktur)
