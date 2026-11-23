@@ -41,5 +41,14 @@ nutzte sb-v2 Hermes). **Mit dem Web-Token** (Cookie `auth-token` von twitch.tv, 
 - **Dashboard** (23.11.2026): `web/` wird nicht mitgenommen, später neu gebaut. Die Moderation schreibt
   ihre Logs so in die DB, dass ein neues Dashboard sie lesen kann.
 
-## Offen
-Nichts. Nächster Schritt: Phase 1 (Kern).
+## Stand 23.11.2026
+**Fertig und live getestet (Testchannel `testaccountalexmoderat`):** Kern (IRC, PubSub mit Web-Token, EventSub-WS fuer Follows),
+Moderations-Banphrases mit Active/Online/Offline/Titel-Stichworte/Incremental/Silent, `mod-actions-log`, `low-trust`,
+`automod-queue`, Spam-Filter, Schutzmodule, Scam-Erkennung, Ban-Commands und Statistik-Commands. Alles haengt an
+`sb.modules.moderation` (phrases, actions, lowTrust, raid, networkBot, streamState(), penalty(), claim()).
+
+**Bewusst nicht uebernommen:** Output-Banphrases nach Supibot (nicht gebraucht), Dashboard (spaeter neu), CatQuery-Checks,
+`userJoin`-Quelle (Join-Poller) und damit `join-check` und `new-account-followers-guard`.
+
+**Offen:** Fake-Live-Erkennung, `modleaderboard`, `botcheck`, Rest der Nicht-Moderations-Commands aus dem alten selfbot,
+Datenuebernahme (`scripts/migrate-from-v1.ts`), Umstieg.
