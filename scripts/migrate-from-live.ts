@@ -7,6 +7,8 @@
 // --mode      Channel-Mode im Neubau. inactive (Standard): importiert, aber nicht gejoint - sonst moderieren zwei Bots in denselben
 //             Channels doppelt. read: nur mitlesen. keep: Modes des Live-Bots uebernehmen (erst beim Umstieg, wenn der alte Bot aus ist;
 //             ein erneuter Lauf aktualisiert die Modes bereits importierter Channels).
+// --since     nur Zeilen ab dieser Zeit fuer die grossen Tabellen (Watch-Streak, Watchtime, Chat-Meta, Ban-Log); mit --reset werden die
+//             uebrigen Tabellen komplett neu aufgebaut, die grossen bleiben und bekommen das Delta (Umstieg in wenigen Minuten)
 // --reset     leert vor dem Import die Zieltabellen (nur selfbot2_*, Testdaten gehen verloren). Ohne --reset werden nicht leere
 //             Zieltabellen uebersprungen, damit eigene IDs nicht mit denen des Live-Bots kollidieren.
 // Nicht uebernommen: Chat-Zeilen, Joiner-Nachrichten, Tokens/Sessions, Fehler-Log, Befehls-Log.
@@ -30,6 +32,10 @@ type Spec = {
 	constants?: Record<string, unknown>;
 	/** Zielspalten ohne Spalte in der Quelle, die die Transformation fuellt */
 	extraColumns?: string[];
+	/** Zeitspalte der Quelle fuer --since (Delta); fehlt sie, laeuft die Tabelle immer komplett */
+	deltaColumn?: string;
+	/** true = bei vorhandenem Schluessel alle Spalten aktualisieren (fuer wiederholte Laeufe ohne --reset) */
+	refresh?: boolean;
 	/** Zielspalten, die bei vorhandenem Schluessel aktualisiert werden (sonst INSERT IGNORE) */
 	update?: string[];
 	/** Zeile vor dem Schreiben anpassen; null = ueberspringen */
@@ -45,6 +51,11 @@ const apply = flag("apply");
 const reset = flag("reset");
 const modeOption = (option("mode") ?? "inactive") as ModeOption;
 const only = option("only")?.split(",").map(i => i.trim().toLowerCase());
+// --since <ISO-Zeit>: bei grossen, laufend wachsenden Tabellen nur Zeilen ab dann (Delta fuer den Umstieg); die uebrigen laufen komplett
+const since = (option("since")) ? new Date(option("since") as string) : null;
+if (since && Number.isNaN(since.getTime())) {
+	throw new Error("--since braucht eine Zeit wie 2026-11-23T19:00:00Z");
+}
 const BATCH = 2000;
 
 const SPECS: Spec[] = [
@@ -60,7 +71,7 @@ const SPECS: Spec[] = [
 		expand: { table: "User_Alias_Data", schema: "selfbot2_core", keyColumn: "User_Alias", idOf: r => r._id, data: r => r.data, types: userDataSchema }
 	},
 	{ pg: "channelChatModules", target: "Channel_Chat_Module", schema: "selfbot2_core", overrides: { Channel: "channelId", Chat_Module: "module", Specific_Arguments: "args" } },
-	{ pg: "messageMetaUserAlias", target: "Message_Meta_User_Alias", schema: "selfbot2_data" },
+	{ pg: "messageMetaUserAlias", target: "Message_Meta_User_Alias", schema: "selfbot2_data", deltaColumn: "lastMessagePosted", refresh: true },
 	{ pg: "channelTimer", target: "Channel_Timer", schema: "selfbot2_data", extraColumns: ["UUID"], transform: row => ({ ...row, uuid: randomUUID() }) },
 	{ pg: "notifyLive", target: "Notify_Live", schema: "selfbot2_data" },
 	{ pg: "notifyBan", target: "Notify_Ban", schema: "selfbot2_data" },
@@ -75,7 +86,7 @@ const SPECS: Spec[] = [
 	{ pg: "moderationPhrase", target: "Moderation_Phrase", schema: "selfbot2_data" },
 	{ pg: "moderationPresetChannel", target: "Moderation_Preset_Channel", schema: "selfbot2_data" },
 	{ pg: "moderationPhraseHit", target: "Moderation_Phrase_Hit", schema: "selfbot2_data" },
-	{ pg: "moderationBanLog", target: "Moderation_Ban_Log", schema: "selfbot2_data" },
+	{ pg: "moderationBanLog", target: "Moderation_Ban_Log", schema: "selfbot2_data", deltaColumn: "created", refresh: true },
 	{ pg: "autobanLog", target: "Autoban_Log", schema: "selfbot2_data" },
 	{ pg: "customCommand", target: "Custom_Command", schema: "selfbot2_data" },
 	{ pg: "triggerCommand", target: "Trigger_Command", schema: "selfbot2_data" },
@@ -92,8 +103,8 @@ const SPECS: Spec[] = [
 	{ pg: "categoryDayRange", target: "Category_Day_Range", schema: "selfbot2_data" },
 	{ pg: "peakViewers", target: "Peak_Viewers", schema: "selfbot2_data" },
 	{ pg: "botRecord", target: "Bot_Record", schema: "selfbot2_data" },
-	{ pg: "watchStreak", target: "Watch_Streak", schema: "selfbot2_data" },
-	{ pg: "watchtime", target: "Watchtime", schema: "selfbot2_data" }
+	{ pg: "watchStreak", target: "Watch_Streak", schema: "selfbot2_data", deltaColumn: "seenAt", refresh: true },
+	{ pg: "watchtime", target: "Watchtime", schema: "selfbot2_data", deltaColumn: "lastSeen", refresh: true }
 ];
 
 const { MARIA_USER, MARIA_PASSWORD, MARIA_HOST } = process.env;
@@ -121,7 +132,10 @@ console.log(`${(apply) ? "SCHARF" : "Probelauf"}: ${pgConfig.database}@${pgConfi
 const specs = SPECS.filter(i => !only || only.includes(i.target.toLowerCase()) || only.includes(i.pg.toLowerCase()));
 
 if (apply && reset) {
-	for (const spec of [...specs].reverse()) {
+	// Mit --since bleiben die grossen Tabellen (deltaColumn) unberuehrt - sie bekommen nur das Delta
+	// Channel und User_Alias werden nicht geleert, sondern aktualisiert (update): ein DELETE wuerde ueber die Fremdschluessel auch
+	// Watchtime, Chat-Meta und alles andere mit ON DELETE CASCADE mitreissen
+	for (const spec of [...specs].reverse().filter(i => !i.update && !(since && i.deltaColumn))) {
 		await maria.raw(`DELETE FROM \`${spec.schema}\`.\`${spec.target}\``);
 		if (spec.expand) {
 			await maria.raw(`DELETE FROM \`${spec.expand.schema}\`.\`${spec.expand.table}\``);
@@ -156,20 +170,23 @@ for (const spec of specs) {
 		}
 		continue;
 	}
-	else if (existing > 0 && !spec.update && !reset) {
+	else if (existing > 0 && !spec.update && !spec.refresh && !reset) {
 		console.log("  uebersprungen: Zieltabelle nicht leer (--reset zum Leeren)");
 		continue;
 	}
 
 	const names = mapped.map(c => `\`${c.name}\``).join(", ");
-	const updateSql = (spec.update?.length) ? ` ON DUPLICATE KEY UPDATE ${spec.update.map(c => `\`${c}\` = VALUES(\`${c}\`)`).join(", ")}` : "";
+	const updateColumns = spec.update ?? ((spec.refresh) ? mapped.map(c => c.name) : []);
+	const updateSql = (updateColumns.length > 0) ? ` ON DUPLICATE KEY UPDATE ${updateColumns.map(c => `\`${c}\` = VALUES(\`${c}\`)`).join(", ")}` : "";
+	const started = Date.now();
+	const deltaSql = (since && spec.deltaColumn) ? ` and "${spec.deltaColumn}" >= '${since.toISOString()}'` : "";
 	let last: string | null = null;
 	let written = 0;
 	const skippedProps = new Set<string>();
 	for (;;) {
 		const result: { rows: Row[]; } = (last === null)
-			? await client.query(`select * from "${spec.pg}" order by _id limit ${BATCH}`)
-			: await client.query(`select * from "${spec.pg}" where _id > $1 order by _id limit ${BATCH}`, [last]);
+			? await client.query(`select * from "${spec.pg}" where true${deltaSql} order by _id limit ${BATCH}`)
+			: await client.query(`select * from "${spec.pg}" where _id > $1${deltaSql} order by _id limit ${BATCH}`, [last]);
 		if (result.rows.length === 0) {
 			break;
 		}
@@ -202,7 +219,7 @@ for (const spec of specs) {
 	}
 
 	const after = await mariaCount(spec.schema, spec.target);
-	console.log(`  geschrieben: ${written}, Ziel jetzt ${after}${(after < source && !spec.update) ? `  (Achtung: ${source - after} Zeilen fehlen, z. B. durch Fremdschluessel)` : ""}${(skippedProps.size) ? `; Daten-Eigenschaften ohne Ziel: ${[...skippedProps].join(", ")}` : ""}`);
+	console.log(`  geschrieben: ${written} in ${((Date.now() - started) / 1000).toFixed(1)} s${(deltaSql) ? ` (Delta ab ${since?.toISOString()})` : ""}, Ziel jetzt ${after}${(after < source && !spec.update && !spec.refresh && !deltaSql) ? `  (Achtung: ${source - after} Zeilen fehlen, z. B. durch Fremdschluessel)` : ""}${(skippedProps.size) ? `; Daten-Eigenschaften ohne Ziel: ${[...skippedProps].join(", ")}` : ""}`);
 }
 
 // Treffer je Phrase aus dem Trefferprotokoll nachrechnen (Trigger_Count gibt es im Live-Bot nicht)
