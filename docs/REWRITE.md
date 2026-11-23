@@ -16,6 +16,13 @@ Nur **IRC** (@kararty/dank-twitch-irc, wie DontAddThisBot: Chat lesen/senden, US
 (wss://pubsub-edge.twitch.tv wie scriptorex: Stream-Status, Mod-Aktionen, AutoMod, Channel-Points) und
 **EventSub-WebSocket** nur für `channel.follow`. Kein EventSub-Webhook, kein Hermes, kein CatQuery.
 
+### Live-Test PubSub (23.11.2026)
+`pubsub-edge.twitch.tv` nimmt mit dem Bot-Token (alle Scopes, `channel:moderate` inklusive) nur Topics ohne Benutzerbindung
+an: `video-playback-by-id`, `hype-train-events-v1`, `predictions-channel-v1`, `community-points-channel-v1`, `raid`,
+`broadcast-settings-update`. Mit **ERR_BADAUTH** abgelehnt: `chat_moderator_actions`, `automod-queue`, `low-trust-users`,
+`shield-mode`, `channel-unban-requests`, `chatrooms-user-v1`. Diese verlangen das Token der Twitch-Weboberflaeche (deshalb
+nutzte sb-v2 Hermes). Mod-Ereignisse brauchen fuer die Moderation daher einen anderen Weg (siehe Phase 3).
+
 ## Phasen
 1. **Kern:** master, Config, Plattform Twitch, Command-/Chat-Modul-/Cron-Klassen, Router. (Supibot-Struktur)
 2. **Banphrases:** Supibots `Banphrase`-Klasse als Basis (Typen: Pajbot-API, intern, Regex), Ausgabeprüfung

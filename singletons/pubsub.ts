@@ -135,9 +135,9 @@ class Connection {
 		}
 	}
 
-	remove (topic: string) {
+	remove (topic: string, unlisten = true) {
 		this.topics.delete(topic);
-		if (this.open) {
+		if (unlisten && this.open) {
 			this.#socket?.send(JSON.stringify({ type: "UNLISTEN", nonce: crypto.randomBytes(4).toString("hex"), data: { topics: [topic] } }));
 		}
 	}
@@ -176,9 +176,12 @@ class Connection {
 			return;
 		}
 
-		const nonce = crypto.randomBytes(8).toString("hex");
-		this.#pending.set(nonce, topics);
-		this.#socket?.send(JSON.stringify({ type: "LISTEN", nonce, data: { topics, auth_token: token } }));
+		// Ein LISTEN je Topic: lehnt Twitch eines ab (ERR_BADAUTH), gelten die anderen trotzdem
+		for (const topic of topics) {
+			const nonce = crypto.randomBytes(8).toString("hex");
+			this.#pending.set(nonce, [topic]);
+			this.#socket?.send(JSON.stringify({ type: "LISTEN", nonce, data: { topics: [topic], auth_token: token } }));
+		}
 	}
 
 	#ping () {
@@ -215,11 +218,8 @@ class Connection {
 			case "RESPONSE": {
 				const topics = this.#pending.get(frame.nonce ?? "") ?? [];
 				this.#pending.delete(frame.nonce ?? "");
-				if (frame.error === "ERR_BADAUTH") {
-					void this.#owner.reauthenticate();
-				}
-				else if (frame.error) {
-					console.warn(`[pubsub] LISTEN abgelehnt (${frame.error}): ${topics.join(", ")}`);
+				if (frame.error) {
+					this.#owner.rejected(this, topics, frame.error);
 				}
 				return;
 			}
@@ -245,6 +245,7 @@ class PubSub {
 	readonly #connections: Connection[] = [];
 	readonly #topicConnection = new Map<string, Connection>();
 	#reauthenticating = false;
+	readonly #failed = new Set<string>();
 
 	init (platform: Platform) {
 		this.#platform = platform;
@@ -264,7 +265,7 @@ class PubSub {
 	}
 
 	subscribeTopic (topic: string) {
-		if (this.#topicConnection.has(topic)) {
+		if (this.#topicConnection.has(topic) || this.#failed.has(topic)) {
 			return;
 		}
 
@@ -298,6 +299,26 @@ class PubSub {
 	subscribeSelf () {
 		if (this.#selfId) {
 			this.subscribeTopic(`chatrooms-user-v1.${this.#selfId}`);
+		}
+	}
+
+	/**
+	 * LISTEN abgelehnt. ERR_BADAUTH bei einem festen Token heisst: Twitch akzeptiert die Token-App fuer dieses Topic nicht
+	 * (chat_moderator_actions und automod-queue verlangen seit der PubSub-Abschaltung das Token der Twitch-Weboberflaeche).
+	 * Dann einmal warnen und das Topic fallen lassen, statt endlos neu anzumelden.
+	 */
+	rejected (connection: Connection, topics: string[], error: string) {
+		const refreshable = !process.env.TWITCH_USER_TOKEN;
+		for (const topic of topics) {
+			if (error === "ERR_BADAUTH" && refreshable) {
+				void this.reauthenticate();
+				continue;
+			}
+
+			console.warn(`[pubsub] LISTEN abgelehnt (${error}): ${topic}`);
+			connection.remove(topic, false);
+			this.#topicConnection.delete(topic);
+			this.#failed.add(topic);
 		}
 	}
 
@@ -353,7 +374,8 @@ class PubSub {
 		return {
 			connections: this.#connections.length,
 			open: this.#connections.filter(i => i.open).length,
-			topics: this.#topicConnection.size
+			topics: this.#topicConnection.size,
+			rejected: [...this.#failed]
 		};
 	}
 }
