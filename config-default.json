@@ -18,7 +18,12 @@
 			"ninou2",
 			"testaccountalexmoderat",
 			"im_row1"
-		]
+		],
+		"moderation": {
+			"repeatedOffensesThreshold": 7200,
+			"maxTimeoutDuration": 1209600,
+			"recentMessageTTL": 600
+		}
 	},
 	"api": {
 		"port": 11100

@@ -61,7 +61,14 @@ const configSchema = z.object({
 		maxIncomingActiveReminders: z.int().positive(),
 		maxOutgoingActiveReminders: z.int().positive(),
 		maxIncomingScheduledReminders: z.int().positive(),
-		maxOutgoingScheduledReminders: z.int().positive()
+		maxOutgoingScheduledReminders: z.int().positive(),
+		// Moderation (Sekunden): wie lange ein Treffer als Wiederholung zaehlt, laengster Timeout (Twitch: 14 Tage),
+		// wie lange letzte Nachrichten eines Users im Speicher bleiben
+		moderation: z.object({
+			repeatedOffensesThreshold: z.int().positive(),
+			maxTimeoutDuration: z.int().positive(),
+			recentMessageTTL: z.int().positive()
+		}).default({ repeatedOffensesThreshold: 7200, maxTimeoutDuration: 1_209_600, recentMessageTTL: 600 })
 	}),
 	api: z.object({
 		port: z.int().positive()

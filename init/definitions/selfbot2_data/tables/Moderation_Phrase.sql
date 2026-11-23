@@ -1,0 +1,35 @@
+CREATE TABLE IF NOT EXISTS `selfbot2_data`.`Moderation_Phrase` (
+	`ID` INT(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+	`UUID` CHAR(36) NOT NULL COLLATE 'utf8mb4_general_ci',
+	`Channel` INT(10) UNSIGNED NULL DEFAULT NULL COMMENT 'Channel-Phrase; NULL und Preset NULL = global',
+	`Preset` INT(10) UNSIGNED NULL DEFAULT NULL COMMENT 'Gehoert zu einem Preset (gilt dort, wo das Preset aktiv ist); nie zusammen mit Channel (im Code geprueft)',
+	`Name` VARCHAR(200) NULL DEFAULT NULL COLLATE 'utf8mb4_general_ci',
+	`Phrase` TEXT NOT NULL COLLATE 'utf8mb4_general_ci',
+	`Reason` TEXT NOT NULL DEFAULT '' COLLATE 'utf8mb4_general_ci',
+	`Duration` INT(10) UNSIGNED NULL DEFAULT NULL COMMENT 'Sekunden; NULL = permanenter Ban',
+	`Is_Regex` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
+	`Regex_Flags` VARCHAR(10) NOT NULL DEFAULT 'i' COLLATE 'utf8mb4_general_ci',
+	`Ignore_VIP` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
+	`Ignore_Sub` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
+	`Escalate` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0 COMMENT '1. Treffer nur zaehlen, 2. Timeout, ab 3. Ban',
+	`Active` TINYINT(1) UNSIGNED NOT NULL DEFAULT 1,
+	`Online` TINYINT(1) UNSIGNED NOT NULL DEFAULT 1 COMMENT 'Gilt, solange der Stream live ist',
+	`Offline` TINYINT(1) UNSIGNED NOT NULL DEFAULT 1 COMMENT 'Gilt, solange der Stream offline ist',
+	`Title_Keywords` TEXT NULL DEFAULT NULL COLLATE 'utf8mb4_general_ci' COMMENT 'JSON-Liste; nicht leer = nur live, wenn der Titel eines davon enthaelt',
+	`Incremental` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0 COMMENT 'Wiederholungstaeter: Dauer * Multiplier^(Treffer-1)',
+	`Multiplier` DECIMAL(5,2) UNSIGNED NOT NULL DEFAULT 1.50,
+	`Silent` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0 COMMENT '1 = nie eine Chat-Ansage, sonst gilt der Channel-Schalter banannounce',
+	`Trigger_Count` INT(10) UNSIGNED NOT NULL DEFAULT 0,
+	`Added_By` VARCHAR(100) NULL DEFAULT NULL COLLATE 'utf8mb4_general_ci',
+	`Created` DATETIME(3) NOT NULL DEFAULT current_timestamp(3),
+	`Last_Update` DATETIME(3) NULL DEFAULT NULL ON UPDATE current_timestamp(3),
+	PRIMARY KEY (`ID`) USING BTREE,
+	UNIQUE INDEX `UUID` (`UUID`) USING BTREE,
+	INDEX `Channel` (`Channel`) USING BTREE,
+	INDEX `Preset` (`Preset`) USING BTREE,
+	CONSTRAINT `FK_Moderation_Phrase_Channel` FOREIGN KEY (`Channel`) REFERENCES `selfbot2_core`.`Channel` (`ID`) ON UPDATE CASCADE ON DELETE CASCADE,
+	CONSTRAINT `FK_Moderation_Phrase_Preset` FOREIGN KEY (`Preset`) REFERENCES `selfbot2_data`.`Moderation_Preset` (`ID`) ON UPDATE CASCADE ON DELETE CASCADE
+)
+CHARSET=utf8mb4
+COLLATE='utf8mb4_general_ci'
+ENGINE=InnoDB;

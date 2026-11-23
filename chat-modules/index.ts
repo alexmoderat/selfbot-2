@@ -1,3 +1,7 @@
 import type { ChatModuleDefinition } from "../classes/chat-module.ts";
 
-export const chatModuleDefinitions: ChatModuleDefinition[] = [];
+import BanphraseFilterModule from "./banphrase-filter/index.ts";
+
+export const chatModuleDefinitions: ChatModuleDefinition[] = [
+	BanphraseFilterModule
+];
