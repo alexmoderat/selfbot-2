@@ -34,7 +34,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node --enable-experimental-regexp-engine --test-reporter=spec --test \"tests/**/*.test.ts\"",
     "check": "tsc --noEmit --incremental false && yarn test",
-    "init-database": "node --env-file=.env ./init/script.ts"
+    "init-database": "node --env-file=.env ./init/script.ts",
+    "migrate-v1": "node --env-file=.env ./scripts/migrate-from-v1.ts"
   },
   "main": "master.ts",
   "author": "alexmoderat",
