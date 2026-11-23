@@ -1,3 +1,7 @@
 import type { CronDefinition } from "../classes/cron.ts";
 
-export const cronDefinitions: CronDefinition[] = [];
+import SightingCleanupCron from "./sighting-cleanup/index.ts";
+
+export const cronDefinitions: CronDefinition[] = [
+	SightingCleanupCron
+];

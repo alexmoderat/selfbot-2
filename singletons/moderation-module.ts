@@ -5,6 +5,7 @@ import * as phrases from "./moderation-phrases.ts";
 import * as actions from "./moderation.ts";
 import * as lowTrust from "./low-trust-state.ts";
 import * as raid from "./raid-suppression.ts";
+import * as networkBot from "./network-bot-detector.ts";
 
 /**
  * Das Moderationsmodul als Objekt unter sb.modules.moderation (wie bei den Bots von fookstee und drapsnatt:
@@ -19,6 +20,8 @@ export class ModerationModule {
 	readonly lowTrust = lowTrust;
 	/** Kurze Pause der Spam-/Raid-Filter nach einem eingehenden Raid (Copy-Paste-Raidtrains sind normal) */
 	readonly raid = raid;
+	/** Erkennung gleicher Erstnachrichten in mehreren Channels (first-message-, viewbot-, discord- und social-media-Bots) */
+	readonly networkBot = networkBot;
 
 	async initialize () {
 		await phrases.initialize();
