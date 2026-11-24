@@ -2356,6 +2356,11 @@
 						<span class="nav-icon">⚡</span> Custom Commands
 						<span class="nav-badge" id="navCmdCount">0</span>
 					</button>
+					<!-- ninou2, 24.11.2026: "create a new tab for them, like General custom commands" -->
+					<button class="nav-item" onclick="showPage('general-commands')">
+						<span class="nav-icon">🧰</span> General Commands
+						<span class="nav-badge" id="navGenCmdCount">0</span>
+					</button>
 					<!-- ninou2, 03.11.2026: "the new TAB title should show [on] the main page [of] the website under COMMANDS, add USE COMMANDS" -->
 					<button class="nav-item" onclick="showPage('use')"><span class="nav-icon">▶️</span> Use Commands</button>
 				</div>
@@ -2623,6 +2628,17 @@
 				</form>
 
 				<div id="commandList"></div>
+			</div>
+
+			<!-- ═══ General Commands (vom Bot angelegte Custom Commands, in jedem Channel gleich) ═══ -->
+			<div class="page page-hidden" id="page-general-commands">
+				<div class="section-header">
+					<div class="section-title">General Commands <span class="count-pill" id="countGeneralCommands">0</span></div>
+				</div>
+				<p class="section-desc">
+					General commands the bot keeps as custom commands in every channel (they use the bot's variables). Your own commands are under Custom Commands.
+				</p>
+				<div id="generalCommandList"></div>
 			</div>
 
 			<!-- ═══ Bot Commands (built-in) ═══ -->
@@ -3139,6 +3155,7 @@
 				overview: 'Overview',
 				banphrases: 'Banphrases',
 				commands: 'Custom Commands',
+				'general-commands': 'General Commands',
 				settings: 'Bot Commands',
 				notify: 'Live Notify',
 				titlenotify: 'Title Notify',
@@ -3219,6 +3236,7 @@
 						overview: loadStats,
 						banphrases: loadBanphrases,
 						commands: loadCommands,
+						'general-commands': loadCommands,
 						settings: loadBotSettings,
 						notify: loadNotify,
 						titlenotify: loadTitleNotify,
@@ -3823,9 +3841,11 @@
 
 			async function loadCommands() {
 				loading('commandList');
+				loading('generalCommandList');
 				const result = await apiFetch('api/commands');
 				if (result === null) {
 					loadError('commandList');
+					loadError('generalCommandList');
 					return;
 				}
 				data.commands = result;
@@ -3833,22 +3853,30 @@
 			}
 
 			function renderCommands() {
-				const n = data.commands.length;
-				document.getElementById('countCommands').textContent = n;
-				document.getElementById('navCmdCount').textContent = n;
-				document.getElementById('statCommands').textContent = n;
-				const el = document.getElementById('commandList');
-				if (!n) {
-					el.innerHTML = buildEmpty('No commands yet. Add one above.');
-					return;
-				}
-				el.innerHTML =
-					`<div class="data-table cmd-table" id="cmdTableInner">` +
-					`<div class="data-table-head cmd-head" style="grid-template-columns:${CMD_GRID}"><div>Command</div><div>Response</div><div>Cooldown</div><div>${cmdSortHead()}</div><div></div><div></div></div>` +
-					cmdSortedList()
-						.map((cmd) => renderCmdRow(cmd))
-						.join('') +
-					`</div>`;
+				// Eigene Custom Commands und die allgemeinen Bot-Commands (general) stehen in getrennten Tabs
+				const own = data.commands.filter((c) => !c.general);
+				const general = data.commands.filter((c) => c.general);
+				document.getElementById('countCommands').textContent = own.length;
+				document.getElementById('navCmdCount').textContent = own.length;
+				document.getElementById('statCommands').textContent = own.length;
+				document.getElementById('countGeneralCommands').textContent = general.length;
+				document.getElementById('navGenCmdCount').textContent = general.length;
+				const table = (list, id, emptyText) => {
+					const el = document.getElementById(id);
+					if (!list.length) {
+						el.innerHTML = buildEmpty(emptyText);
+						return;
+					}
+					el.innerHTML =
+						`<div class="data-table cmd-table"${id === 'commandList' ? ' id="cmdTableInner"' : ''}>` +
+						`<div class="data-table-head cmd-head" style="grid-template-columns:${CMD_GRID}"><div>Command</div><div>Response</div><div>Cooldown</div><div>${cmdSortHead()}</div><div></div><div></div></div>` +
+						cmdSortedList(list)
+							.map((cmd) => renderCmdRow(cmd))
+							.join('') +
+						`</div>`;
+				};
+				table(own, 'commandList', 'No commands yet. Add one above.');
+				table(general, 'generalCommandList', 'No general commands.');
 			}
 
 			// !raidping / !raidreminder: Vorlagen fuer den Raid-Ping mit Anzahl 1-5 (ninou2, 14.11.2026)
@@ -3882,9 +3910,9 @@
 			function cmdSortHead() {
 				return `<button type="button" class="sort-head raid-sort${cmdSort ? ' active' : ''}" onclick="setCmdSort()">${cmdSort ? `<span class="raid-sort-arrow">${cmdSort.desc ? '▲' : '▼'}</span>` : ''}Date</button>`;
 			}
-			function cmdSortedList() {
-				if (!cmdSort) return data.commands;
-				const list = [...data.commands].sort((a, b) => new Date(a.created ?? 0) - new Date(b.created ?? 0));
+			function cmdSortedList(source = data.commands) {
+				if (!cmdSort) return source;
+				const list = [...source].sort((a, b) => new Date(a.created ?? 0) - new Date(b.created ?? 0));
 				return cmdSort.desc ? list.reverse() : list;
 			}
 

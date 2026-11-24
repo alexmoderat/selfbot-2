@@ -18,6 +18,7 @@ import { isAdminLogin, requireAdmin, requireSession, type SessionRequest } from 
 import { getConfig } from "../config.ts";
 import { loadOtherBotCommands, type ListedCommand } from "../utils/command-listing.ts";
 import { query as utilityQuery } from "../utils/utility-db.ts";
+import { isGeneralCommand } from "../utils/general-commands.ts";
 
 /**
  * Dashboard-API aus sb-v2s auth-server.ts (/api/me, /api/admin/*, /api/banphrases, /api/commands, /api/settings/*,
@@ -200,7 +201,9 @@ const commandRows = async (channel: Channel) => {
 		reply: Boolean(i.Reply),
 		uses: uses.get(`custom:${channel.ID}:${i.Name.replace(/^!/, "")}`) ?? 0,
 		created: i.Created ?? null,
-		modified: i.Modified ?? null
+		modified: i.Modified ?? null,
+		// allgemeine Bot-Commands stehen im Dashboard im eigenen Tab (ninou2, 24.11.2026)
+		general: isGeneralCommand(i.Name)
 	}));
 };
 
