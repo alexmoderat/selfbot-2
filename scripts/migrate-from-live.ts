@@ -36,6 +36,8 @@ type Spec = {
 	deltaColumn?: string;
 	/** true = bei vorhandenem Schluessel alle Spalten aktualisieren (fuer wiederholte Laeufe ohne --reset) */
 	refresh?: boolean;
+	/** true = auch in eine nicht leere Zieltabelle anhaengen (Quelle und Ziel ueberschneiden sich nicht, z. B. Protokolle mit eigener ID) */
+	append?: boolean;
 	/** Zielspalten, die bei vorhandenem Schluessel aktualisiert werden (sonst INSERT IGNORE) */
 	update?: string[];
 	/** Zeile vor dem Schreiben anpassen; null = ueberspringen */
@@ -80,6 +82,13 @@ const SPECS: Spec[] = [
 	{ pg: "titleNotify", target: "Title_Notify", schema: "selfbot2_data", overrides: { User_Alias: "userAlias" } },
 	{ pg: "titleNotifyOptout", target: "Title_Notify_Optout", schema: "selfbot2_data" },
 	{ pg: "spamDomains", target: "Spam_Domain", schema: "selfbot2_data", overrides: { Domain: "_id" } },
+	{ pg: "userToken", target: "User_Token", schema: "selfbot2_data" },
+	{ pg: "commandExecutions", target: "Command_Execution", schema: "selfbot2_core", overrides: { User_Alias: "userId", Channel: "channelId" }, constants: { Platform: 1 }, append: true, transform: row => ({ ...row, _id: null }) },
+	{ pg: "streamGameChange", target: "Stream_Game_Change", schema: "selfbot2_data" },
+	{ pg: "streamHashLog", target: "Stream_Hash_Log", schema: "selfbot2_data" },
+	{ pg: "justlogExtra", target: "Justlog_Extra", schema: "selfbot2_data" },
+	{ pg: "webLogin", target: "Web_Login", schema: "selfbot2_data" },
+	{ pg: "webSession", target: "Web_Session", schema: "selfbot2_data", append: true },
 	{ pg: "watchlist", target: "Watchlist", schema: "selfbot2_data" },
 	{ pg: "watchAlert", target: "Watch_Alert", schema: "selfbot2_data" },
 	{ pg: "tweetNotify", target: "Tweet_Notify", schema: "selfbot2_data" },
@@ -174,7 +183,7 @@ for (const spec of specs) {
 		}
 		continue;
 	}
-	else if (existing > 0 && !spec.update && !spec.refresh && !reset) {
+	else if (existing > 0 && !spec.update && !spec.refresh && !spec.append && !reset) {
 		console.log("  uebersprungen: Zieltabelle nicht leer (--reset zum Leeren)");
 		continue;
 	}

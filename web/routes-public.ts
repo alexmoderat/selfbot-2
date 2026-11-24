@@ -193,7 +193,7 @@ export const createPublicRouter = () => {
 		};
 		// Ausgewaehlte Log-Zeilen dieses Prozesses (sb-v2: channel-notify, degraded, Ban-Ansagen, Startfehler, Cron-Fehler)
 		const recentEvents = () => {
-			const file = path.join(homedir(), ".pm2", "logs", "selfbot-out.log");
+			const file = path.join(homedir(), ".pm2", "logs", `${process.env.name ?? "selfbot2"}-out.log`);
 			if (!existsSync(file)) {
 				return [];
 			}
