@@ -1,10 +1,11 @@
 import { declare } from "../../classes/command.ts";
+import { query as utilityQuery } from "../../utils/utility-db.ts";
 import { fetchTwitchUser } from "../../platforms/twitch-utils.ts";
 import { uploadToHaste } from "../../utils/haste.ts";
 import { formatReport, summarize, type SightingRow } from "../../utils/sightings.ts";
 
 /**
- * Sichtungen aus selfbot2_data.First_Message_Sighting (nur Channels, in denen dieser Bot mitliest): in wie vielen Channels ein Account zuerst geschrieben
+ * Sichtungen aus first_message_sightings (Postgres utility_next, geteilt mit dem utility-bot): in wie vielen Channels ein Account zuerst geschrieben
  * hat, aus sb-v2. Dort lief die Abfrage ~40 s (23 Mio. Zeilen ohne Index auf user_id) - hier liegt ein Index auf
  * User_ID, deshalb ohne Lauf-Sperre und Zwischenmeldung.
  * alexmoderat, 11.10.2026: der Reply zitiert keinen Nachrichtentext mehr (der Bot haette sonst Viewbot-Domains
@@ -72,12 +73,10 @@ export default declare({
 			return { reply: `@${display}, user "${login}" not found.` };
 		}
 
-		const rows = await core.Query.getRecordset<SightingRow[]>(rs => rs
-			.select("Channel AS Channel_Name", "Seen_At", "Normalized_Text")
-			.from("selfbot2_data", "First_Message_Sighting")
-			.where("User_ID = %s", user.id)
-			.orderBy("Seen_At ASC")
-			.limit(MAX_ROWS + 1)
+		// gehoert utility-next (geteilte Daten in Postgres utility_next)
+		const rows = await utilityQuery<SightingRow>(
+			'SELECT channel AS "Channel_Name", seen_at AS "Seen_At", normalized_text AS "Normalized_Text" FROM first_message_sightings WHERE user_id = ? ORDER BY seen_at ASC LIMIT ?',
+			[user.id, MAX_ROWS + 1]
 		);
 
 		const truncated = rows.length > MAX_ROWS;

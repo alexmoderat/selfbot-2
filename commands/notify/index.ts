@@ -1,3 +1,4 @@
+import { cleanTimes } from "../../utils/tweet-notify.ts";
 import { declare } from "../../classes/command.ts";
 import { uploadToOwnHaste } from "../../utils/haste.ts";
 
@@ -51,7 +52,7 @@ export default declare({
 	Aliases: ["unnotify", "listevents"],
 	Cooldown: 3000,
 	Description: "Set up notifications for stream start and Twitch bans.",
-	Usage: "notify live <streamer> [text] | notify ban <user> [text] | unnotify live|ban <name> | listevents",
+	Usage: "notify live <streamer> [x1-x5] [text] | notify ban <user> [text] | unnotify live|ban <name> | listevents",
 	Flags: ["mod"],
 	Params: [],
 	Whitelist_Response: null,
@@ -96,8 +97,15 @@ export default declare({
 			};
 		}
 
-		const customMessage = args.slice(2).join(" ").trim() || null;
-		const extra = (customMessage) ? ` Message: "${customMessage}"` : "";
+		// Anzahl 1-5 nur bei "live": "notify live <streamer> x3 [text]" (ninou2, 13.11.2026)
+		const rest = args.slice(2);
+		const timesToken = (sub === "live") ? /^x([1-5])$/i.exec(rest[0] ?? "") : null;
+		const times = (timesToken) ? cleanTimes(timesToken[1]) : 1;
+		if (timesToken) {
+			rest.shift();
+		}
+		const customMessage = rest.join(" ").trim() || null;
+		const extra = `${(times > 1) ? ` Posted ${times}x.` : ""}${(customMessage) ? ` Message: "${customMessage}"` : ""}`;
 		const message = (customMessage) ? sb.modules.notifications.escape(customMessage) : "NULL";
 
 		if (sub === "live") {
@@ -108,9 +116,9 @@ export default declare({
 			}
 
 			await core.Query.raw(`
-				INSERT INTO selfbot2_data.Notify_Live (Channel, Streamer_ID, Streamer_Login, Message)
-				VALUES (${channel.ID}, ${sb.modules.notifications.escape(streamer.id)}, ${sb.modules.notifications.escape(streamer.login)}, ${message})
-				ON DUPLICATE KEY UPDATE Streamer_Login = VALUES(Streamer_Login), Message = VALUES(Message)
+				INSERT INTO selfbot2_data.Notify_Live (Channel, Streamer_ID, Streamer_Login, Message, Times)
+				VALUES (${channel.ID}, ${sb.modules.notifications.escape(streamer.id)}, ${sb.modules.notifications.escape(streamer.login)}, ${message}, ${times})
+				ON DUPLICATE KEY UPDATE Streamer_Login = VALUES(Streamer_Login), Message = VALUES(Message), Times = VALUES(Times)
 			`);
 			// Sofort abonnieren, sonst greift es erst mit notify-resync
 			sb.modules.notifications.watchStreamer(streamer.id);

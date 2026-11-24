@@ -1,4 +1,5 @@
 import { execFile, execSync } from "node:child_process";
+import { query as utilityQuery } from "../utils/utility-db.ts";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -83,7 +84,7 @@ const computeNetworkStats = async () => {
 	const categories: Record<string, { distinctUsers: number; sightings: number; }> = {};
 	const bans: Record<string, { main: number; kletztenbrot: number; }> = {};
 	for (const [cat, label] of Object.entries(CATEGORY_LABELS)) {
-		const rows = await core.Query.raw(`SELECT COUNT(DISTINCT User_ID) AS users, COUNT(*) AS sightings FROM chat_data.first_message_sightings WHERE Normalized_Text LIKE '${cat}::%'`) as { users: number; sightings: number; }[];
+		const rows = await utilityQuery<{ users: number | string; sightings: number | string; }>("SELECT COUNT(DISTINCT user_id) AS users, COUNT(*) AS sightings FROM first_message_sightings WHERE normalized_text LIKE ?", [`${cat}::%`]);
 		categories[cat] = { distinctUsers: Number(rows[0]?.users ?? 0), sightings: Number(rows[0]?.sightings ?? 0) };
 
 		const like = `'%${core.Query.escapeString(label)}%'`;
@@ -92,7 +93,7 @@ const computeNetworkStats = async () => {
 		const kletztenbrot = await count(`SELECT COUNT(DISTINCT username) AS c FROM kletztenbrot_chat_data.ban_log WHERE reason LIKE ${like}`).catch(() => 0);
 		bans[cat] = { main, kletztenbrot };
 	}
-	const monitoredUsers = await count("SELECT COUNT(DISTINCT User_ID) AS c FROM chat_data.first_message_sightings");
+	const monitoredUsers = Number((await utilityQuery<{ c: number | string; }>("SELECT COUNT(DISTINCT user_id) AS c FROM first_message_sightings"))[0]?.c ?? 0);
 	return { categories, bans, categoryLabels: CATEGORY_LABELS, monitoredUsers };
 };
 
@@ -348,23 +349,12 @@ export const createPublicRouter = () => {
 		if (!user) {
 			return res.json(empty);
 		}
-		const texts = await core.Query.getRecordset<string[]>(rs => rs
-			.select("DISTINCT Normalized_Text")
-			.from("chat_data", "first_message_sightings")
-			.where("User_ID = %s", user.id)
-			.limit(200)
-			.flat("Normalized_Text")
-		);
+		const texts = (await utilityQuery<{ normalized_text: string; }>("SELECT DISTINCT normalized_text FROM first_message_sightings WHERE user_id = ? LIMIT 200", [user.id])).map(i => i.normalized_text);
 
 		let bestReason: string | null = null;
 		let bestChannels: string[] = [];
 		for (const text of texts) {
-			const channels = await core.Query.getRecordset<string[]>(rs => rs
-				.select("DISTINCT channel AS Channel_Name")
-				.from("chat_data", "first_message_sightings")
-				.where("Normalized_Text = %s", text)
-				.flat("Channel_Name")
-			);
+			const channels = (await utilityQuery<{ channel: string; }>("SELECT DISTINCT channel FROM first_message_sightings WHERE normalized_text = ?", [text])).map(i => i.channel);
 			if (channels.length >= 2 && channels.length > bestChannels.length) {
 				bestChannels = channels;
 				bestReason = CATEGORY_LABELS[text.split("::")[0]] ?? "Suspicious repeated message";

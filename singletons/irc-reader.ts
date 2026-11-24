@@ -22,6 +22,8 @@ export type IrcHandlers = {
 	roomNotice?: (channel: string, messageId: string) => void;
 	/** Der Bot selbst wurde in einem Channel gebannt (durationSeconds null) oder getimeoutet (CLEARCHAT auf den Bot) */
 	selfCleared?: (channel: string, durationSeconds: number | null) => void;
+	/** Mod-Status des Bots laut USERSTATE (Badge moderator) */
+	userstate?: (channel: string, isMod: boolean) => void;
 };
 
 export type SelfRole = "moderator" | "vip" | "none";
@@ -134,6 +136,7 @@ class IrcReader {
 		});
 		client.on("USERSTATE", (msg) => {
 			this.#roles.set(msg.channelName, (msg.badges.hasModerator) ? "moderator" : (msg.badges.hasVIP) ? "vip" : "none");
+			handlers.userstate?.(msg.channelName, msg.badges.hasModerator);
 		});
 		client.on("error", (e: Error) => console.warn("[irc] Fehler", e.message));
 		client.on("ready", () => console.log(`[irc] Verbunden als ${nick}`));

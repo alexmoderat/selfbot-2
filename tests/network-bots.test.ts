@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { sightingKey } from "../singletons/network-bot-detector.ts";
 import { DISCORD_SCAM_PATTERN, SOCIAL_SCAM_PATTERN, collapseUnambiguousTlds, getRule } from "../utils/network-bot-rules.ts";
 import { USERNAME_EVADER_PATTERNS, findEvaderPattern } from "../utils/username-evader.ts";
-import { RETENTION_HOURS } from "../crons/sighting-cleanup/index.ts";
 
 describe("Netzwerk-Bots", () => {
 	it("Discord-/Social-Media-Muster inkl. bekannter Umgehungen", () => {
@@ -44,7 +43,4 @@ describe("Netzwerk-Bots", () => {
 		assert.ok(USERNAME_EVADER_PATTERNS.mtxei);
 	});
 
-	it("Aufbewahrung der Sichtungen deckt das 10-Minuten-Fenster ab", () => {
-		assert.ok(RETENTION_HOURS * 60 >= 10);
-	});
 });

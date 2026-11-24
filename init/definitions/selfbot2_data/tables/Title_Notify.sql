@@ -3,6 +3,8 @@ CREATE TABLE IF NOT EXISTS `selfbot2_data`.`Title_Notify` (
 	`Streamer_ID` VARCHAR(20) NOT NULL COLLATE 'utf8mb4_general_ci',
 	`Streamer_Login` VARCHAR(100) NOT NULL COLLATE 'utf8mb4_general_ci',
 	`User_Alias` INT(10) UNSIGNED NOT NULL,
+	`Message` TEXT NULL DEFAULT NULL COLLATE 'utf8mb4_general_ci' COMMENT 'Eigener Zusatztext',
+	`Times` TINYINT(3) UNSIGNED NOT NULL DEFAULT 1 COMMENT 'Wie oft gepostet, 1-5',
 	`Added` DATETIME(3) NOT NULL DEFAULT current_timestamp(3),
 	PRIMARY KEY (`Channel`, `Streamer_ID`, `User_Alias`) USING BTREE,
 	INDEX `Streamer_ID` (`Streamer_ID`) USING BTREE,

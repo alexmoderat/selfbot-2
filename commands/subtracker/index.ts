@@ -1,8 +1,9 @@
 import { declare } from "../../classes/command.ts";
+import { query as utilityQuery } from "../../utils/utility-db.ts";
 
 /**
  * Sub-Zaehler ueber praktisch ganz Twitch, aus sb-v2 (ninou2, 12.10.2026: "make the commands !subs"). Gezaehlt wird
- * im autojoin-bot ueber den CatQuery-Firehose in chat_data.global_sub_counter; hier nur lesen und den Anzeige-Schalter
+ * im autojoin-bot ueber den CatQuery-Firehose in global_sub_counter (Postgres utility_next); hier nur lesen und den Anzeige-Schalter
  * "enabled" setzen (der Zaehler laeuft trotzdem weiter). Zaehlt nur vorwaerts - eine Annaeherung, kein echter Subcount.
  */
 type CounterRow = { enabled: number; sub_count: number; resub_count: number; gift_count: number; };
@@ -32,18 +33,14 @@ export default declare({
 			if (!own) {
 				return { reply: null };
 			}
-			const value = (arg === "on") ? 1 : 0;
-			await core.Query.raw(`
-				INSERT INTO chat_data.global_sub_counter (channel, enabled) VALUES ('${core.Query.escapeString(own)}', ${value})
-				ON DUPLICATE KEY UPDATE enabled = ${value}
-			`);
+			const value = arg === "on";
+			// gehoert utility-next (geteilte Daten in Postgres utility_next)
+			await utilityQuery("INSERT INTO global_sub_counter (channel, enabled) VALUES (?, ?) ON CONFLICT (channel) DO UPDATE SET enabled = EXCLUDED.enabled", [own, value]);
 			return { reply: `@${display}, sub counter turned ${arg.toUpperCase()}.` };
 		}
 
 		const target = (arg ?? own).replace(/^[@#]+/, "").toLowerCase();
-		const rows = await core.Query.raw(
-			`SELECT enabled, sub_count, resub_count, gift_count FROM chat_data.global_sub_counter WHERE channel = '${core.Query.escapeString(target)}'`
-		) as CounterRow[];
+		const rows = await utilityQuery<CounterRow>("SELECT enabled, sub_count, resub_count, gift_count FROM global_sub_counter WHERE channel = ?", [target]);
 		const row = rows[0] ?? null;
 
 		const who = (target === own) ? "" : `@${target}: `;

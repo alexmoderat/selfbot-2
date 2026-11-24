@@ -284,3 +284,67 @@ export function getFollowFarmReason(messageText: string): { reason: string } | n
 	if (!FF_DISCORD.test(lower) && !FF_SOLICIT.some(re => re.test(lower))) return null;
 	return { reason: "Follow-Farm recruitment" };
 }
+
+/* ---------- versteckte Links und gelernte Spam-Domains (alexmoderat, 10.11.2026, Vorfall dovie.tv) ---------- */
+
+// Mindestens drei Einzelzeichen hintereinander, damit "a b" in normalen Saetzen stehen bleibt
+const joinSpacedLetters = (text: string) => text
+	// Wortreste mit MEHREREN Leerzeichen dazwischen direkt vor einem Punkt: "do      vie .tv", "d   o    vie .tv",
+	// "dov        ie .tv" (Firehose-Messung 10.11.2026, dovie-Welle). Einfache Leerzeichen bleiben normaler Text.
+	// Hoechstens 4 Zeichen je Teil: Shoutout-Bots schreiben "CoolCat  twitch.tv/name" (zweite Messung 10.11.2026)
+	.replace(/(?<![a-z0-9])[a-z0-9]{1,4}(?:\s{2,}[a-z0-9]{1,4})+(?![a-z0-9])(?=\s*\.)/gi, m => m.replace(/\s+/g, ""))
+	// Einzelbuchstaben plus kurzer Wortrest direkt vor dem Punkt, einfache Leerzeichen: "Descubra d o vie .tv"
+	.replace(/(?<![a-z0-9])(?:[a-z0-9]\s+){2,}[a-z0-9]{1,4}(?![a-z0-9])(?=\s*\.)/gi, m => m.replace(/\s+/g, ""))
+	.replace(/(?<![a-z0-9])[a-z0-9](?:\s+[a-z0-9](?![a-z0-9])){2,}/gi, m => m.replace(/\s+/g, ""))
+	// TLD in Einzelbuchstaben hinter einem Punkt: ". t v"
+	.replace(/\.\s*((?:[a-z]\s+){1,5}[a-z])(?![a-z0-9])/gi, (_, tld: string) => `.${tld.replace(/\s+/g, "")}`);
+
+// TLDs, die im Chat als eigenes Wort mit Punkt davor vorkommen ("nice .gg", "that was .lol") - fuer die
+// Versteckt-Erkennung zu riskant. Gelernte Spam-Domains mit diesen Endungen greifen trotzdem (getMessageDomains).
+const CHAT_WORD_TLDS = new Set(["gg", "lol", "live", "top", "win", "fun", "wtf", "pro", "vip", "club", "stream", "rest", "quest", "monster", "shop"]);
+
+// Nur fuer versteckte Links und gelernte Spam-Domains ausgenommen, nicht fuer den normalen Link-Spam
+// (alexmoderat, 10.11.2026: "das mit kick da gabs schon 1x fehlalarm")
+const SPAM_DOMAIN_EXEMPT = ["kick.com"];
+const isSpamDomainExempt = (domain: string) => isAllowlistedDomain(domain) || SPAM_DOMAIN_EXEMPT.some(s => domain === s || domain.endsWith(`.${s}`));
+
+// Nur geklammert: "speedrun dot com", "pornhub dot com?" schreiben normale Chatter (Firehose-Messung 10.11.2026)
+const DOT_WORD = /\s*[([{]\s*(?:dot|\.)\s*[)\]}]\s*/gi;
+// Gross-/kleinschreibungsbewusst: komplett grosse Endungen sind Begriffe ("som går .NET utbildningen"), Spam schreibt
+// ".com" / ". Com"
+const collapseSpaceBeforeDot = (text: string) => text.replace(/([a-z0-9-])\s+\.\s*([a-z][a-zA-Z]+|[A-Z][a-z]+)\b/gi, (m, a: string, tld: string) => (/^[A-Z]{2,}$/.test(tld) ? m : `${a}.${tld}`));
+
+const domainsIn = (text: string) => [...new Set((text.match(DOMAIN_REGEX) || []).map(normalizeDomain).filter(Boolean))] as string[];
+
+// Leetspeak nur zwischen zwei Buchstaben ("d0vie", "c0m"): sonst wird aus "250e . 10 ans" die Domain "2soe.io"
+// (zweite Messung 10.11.2026)
+const deleetifyInner = (text: string) => text.replace(/(?<=[a-z])[013457](?=[a-z])/gi, c => LEET_MAP[c] ?? c);
+
+/** Text mit wieder zusammengesetzten versteckten Links, kleingeschrieben (Kleinschreiben erst am Ende: die Endung zaehlt) */
+export const revealLinks = (messageText: string) => collapseSpaceBeforeDot(joinSpacedLetters(deobfuscate(deleetifyInner(messageText))).replace(DOT_WORD, ".")).toLowerCase();
+
+/** Domains (nicht auf der Allowlist), die nur durch Zusammensetzen sichtbar werden - also absichtlich versteckt sind */
+export function getHiddenDomains(messageText: string): string[] {
+	const plain = new Set(domainsIn(deobfuscate(deleetifyInner(messageText)).toLowerCase()));
+	// Steht die Domain (oder ihr hinterer Teil) schon offen in der Nachricht, ist das Zusammensetzen nur ein Artefakt:
+	// "LUL twitch.tv/x" -> "lultwitch.tv", "mismag2Pog mismagpie.com" (zweite Messung 10.11.2026)
+	const isArtifact = (d: string) => [...plain].some(p => d !== p && d.endsWith(p));
+	return domainsIn(revealLinks(messageText)).filter((d) => {
+		const parts = d.split(".");
+		return !plain.has(d) && !isArtifact(d) && !isSpamDomainExempt(d) && !CHAT_WORD_TLDS.has(parts.at(-1) ?? "") && (parts.at(-2)?.length ?? 0) >= 3;
+	});
+}
+
+/**
+ * Alle Domains einer Nachricht (offen, versteckt, "wort. tld"), ohne Allowlist - fuer den Abgleich mit gelernten
+ * Spam-Domains, wo die Domain selbst schon feststeht und die grosszuegige Erkennung kein Risiko ist.
+ */
+export function getMessageDomains(messageText: string): string[] {
+	const base = deobfuscate(deleetify(messageText));
+	const all = [
+		...domainsIn(base.toLowerCase()),
+		...domainsIn(revealLinks(messageText)),
+		...domainsIn(collapseDomainSpaces(joinSpacedLetters(base.toLowerCase()).replace(DOT_WORD, ".")))
+	];
+	return [...new Set(all)].filter(d => !isSpamDomainExempt(d));
+}

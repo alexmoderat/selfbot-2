@@ -2,6 +2,7 @@ import { defineChatModule } from "../../classes/chat-module.ts";
 import { formatAutoBanReason, formatBanphraseReason, localizeViewbotReason } from "../../utils/ban-reason.ts";
 import { deobfuscate, getLinkSpamReason } from "../../utils/text-analysis.ts";
 import { accountAgeDays } from "../../utils/twitch-lists.ts";
+import { mayBanPhraseHit } from "../../utils/phrase-ban-gate.ts";
 
 /**
  * Nachrichten, die Twitchs AutoMod zurueckhaelt (PubSub automod-queue), aus sb-v2. Diese Nachrichten laufen NICHT
@@ -89,6 +90,10 @@ export default defineChatModule({
 			const matched = sb.modules.moderation.phrases.findMatch(channel.ID, deobfuscate(text).toLowerCase(), {}, state);
 			if (matched) {
 				sb.modules.moderation.phrases.recordHit(matched, channel.ID);
+				if (!(await mayBanPhraseHit(login, userId, matched, sb.modules.moderation.phrases.getPreset("sellerbot")?.ID ?? null))) {
+					console.warn(`[automod-queue] Banphrase "${matched.Phrase}" von ${login} in #${channel.Name} - kein komischer Name oder aelter als 7 Tage, keine Aktion (Nachricht bleibt in der Queue)`);
+					return;
+				}
 				const penalty = sb.modules.moderation.penalty(matched, channel.ID, userId);
 				if (!penalty.punish) {
 					// Escalate: 1. Treffer nur zaehlen - die Nachricht bleibt trotzdem in der AutoMod-Queue abgelehnt

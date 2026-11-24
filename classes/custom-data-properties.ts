@@ -64,7 +64,9 @@ export const channelDataSchema = {
 	commandLevels: "object",
 	// !sic-Speicherplaetze: Platz -> { game, title } (ninou2, 27.10.2026)
 	streamInfoSlots: "object",
-	badgeAlerts: "object"
+	badgeAlerts: "object",
+	// Raid Notify (ninou2, 14.11.2026): Liste von Benachrichtigungen je Channel, siehe utils/raid-notify.ts
+	raidNotify: "object"
 } as const satisfies Record<string, PropertyType>;
 
 export type UserLocation = {
@@ -148,6 +150,7 @@ export type ChannelDataPropertyMap = {
 	streamInfoSlots: Record<string, { game: string; title: string; }>;
 	/** Meldungen zu neuen globalen Twitch-Badges/Emotes (crons badge-watch und event-watch), mit eigenem Zusatztext */
 	badgeAlerts: { enabled: boolean; message?: string; };
+	raidNotify: { enabled: boolean; items: { id: number; on: boolean; seconds: number; text: string | null; times: number; }[]; uses?: Record<string, number>; };
 };
 
 export type UserDataProperty = keyof typeof userDataSchema & keyof UserDataPropertyMap;

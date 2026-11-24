@@ -1,9 +1,8 @@
-import { SupiDate } from "supi-core";
-
 import type { ChatModuleEventMap } from "../classes/chat-module.ts";
 import { formatAutoBanReason } from "../utils/ban-reason.ts";
 import { deobfuscate, getUniqueDomains, isAllowlistedDomain, isTrustedSender, rolesFromBadges } from "../utils/text-analysis.ts";
 import { accountAgeDays } from "../utils/twitch-lists.ts";
+import { query as utilityQuery } from "../utils/utility-db.ts";
 import {
 	COMBINE_CATEGORIES,
 	COMBINE_WINDOW,
@@ -27,42 +26,25 @@ const lastMessages = new Map<string, { text: string; at: number; }>();
  * Die Kategorien mit Muster zaehlen bewusst ueber Accounts hinweg: dasselbe Bot-Netz nutzt viele Accounts.
  */
 const countChannels = async (rule: NetworkBotRule, key: string, userId: string) => {
-	const cutoff = new SupiDate(Date.now() - WINDOW);
-	return await core.Query.getRecordset<number | undefined>(rs => {
-		rs.select("COUNT(DISTINCT Channel) AS Count")
-			.from("selfbot2_data", "First_Message_Sighting")
-			.where("Normalized_Text = %s", key)
-			.where("Seen_At >= %dt", cutoff)
-			.single()
-			.flat("Count");
-
-		if (rule.category === "fm") {
-			rs.where("User_ID = %s", userId);
-		}
-
-		return rs;
-	});
+	const cutoff = new Date(Date.now() - WINDOW);
+	const byUser = rule.category === "fm";
+	const rows = await utilityQuery<{ Count: number | string; }>(
+		`SELECT COUNT(DISTINCT channel) AS "Count" FROM first_message_sightings WHERE normalized_text = ? AND seen_at >= ?${(byUser) ? " AND user_id = ?" : ""}`,
+		(byUser) ? [key, cutoff, userId] : [key, cutoff]
+	);
+	return Number(rows[0]?.Count ?? 0);
 };
 
 /** Sichtung speichern - ausser dieselbe Nachricht kam binnen 5 s schon (Shared-Chat-Duplikat, CatQuery-Vorgabe) */
 const recordSighting = async (key: string, userId: string, channelName: string): Promise<boolean> => {
-	const last = await core.Query.getRecordset<SupiDate | undefined>(rs => rs
-		.select("Seen_At")
-		.from("selfbot2_data", "First_Message_Sighting")
-		.where("Normalized_Text = %s", key)
-		.where("User_ID = %s", userId)
-		.orderBy("Seen_At DESC")
-		.limit(1)
-		.single()
-		.flat("Seen_At")
-	);
+	const [row] = await utilityQuery<{ Seen_At: Date | null; }>('SELECT seen_at AS "Seen_At" FROM first_message_sightings WHERE normalized_text = ? AND user_id = ? ORDER BY seen_at DESC LIMIT 1', [key, userId]);
+	const last = row?.Seen_At ?? null;
 
 	if (last && Date.now() - Number(last.valueOf()) < MIN_GAP) {
 		return false;
 	}
 
-	const escape = (value: string) => `'${core.Query.escapeString(value)}'`;
-	await core.Query.raw(`INSERT INTO selfbot2_data.First_Message_Sighting (Normalized_Text, User_ID, Channel) VALUES (${escape(key)}, ${escape(userId)}, ${escape(channelName)})`);
+	await utilityQuery("INSERT INTO first_message_sightings (normalized_text, user_id, channel) VALUES (?, ?, ?)", [key, userId, channelName]);
 	return true;
 };
 

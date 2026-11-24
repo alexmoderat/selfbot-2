@@ -1,4 +1,5 @@
 import { SupiDate } from "supi-core";
+import { query as utilityQuery } from "../utils/utility-db.ts";
 import type { Channel } from "../classes/channel.ts";
 import * as botList from "./twitchinsights-bots.ts";
 
@@ -13,13 +14,13 @@ const KNOWN_BOTS_TTL = 10 * 60 * 1000;
 let knownBots: { at: number; set: Set<string>; } | null = null;
 
 /**
- * chat_data.known_bots pflegt der autojoin-bot (eigenes Repo), sb-v2 und der selfbot lesen nur mit (SELECT-Recht),
+ * known_bots (Postgres utility_next) pflegt der autojoin-bot (eigenes Repo), sb-v2 und der selfbot lesen nur mit (SELECT-Recht),
  * dazu die TwitchInsights-Liste
  */
 export const isKnownBot = async (login: string) => {
 	if (!knownBots || Date.now() - knownBots.at > KNOWN_BOTS_TTL) {
-		const rows = await core.Query.getRecordset<string[]>(rs => rs.select("login").from("chat_data", "known_bots").flat("login")).catch(() => null);
-		knownBots = { at: Date.now(), set: new Set((rows ?? [...(knownBots?.set ?? [])]).map(i => String(i).toLowerCase())) };
+		const rows = await utilityQuery<{ login: string; }>("SELECT login FROM known_bots").catch(() => null);
+		knownBots = { at: Date.now(), set: new Set((rows?.map(i => i.login) ?? [...(knownBots?.set ?? [])]).map(i => String(i).toLowerCase())) };
 	}
 
 	const name = login.toLowerCase();
@@ -190,23 +191,15 @@ export const getTopWatchStreaks = async (channelId: string | null, limit: number
 	return rs;
 });
 
-/* ---------- Laengster Sub (chat_data.longest_sub, vom autojoin-bot gefuellt, nur lesen) ---------- */
+/* ---------- Laengster Sub (Postgres utility_next longest_sub, vom autojoin-bot gefuellt, nur lesen) ---------- */
 
 export type LongestSubRow = { user_id: string; username: string; channel: string; max_months: number; };
 
-export const getLongestSub = async (userId: string) => await core.Query.getRecordset<LongestSubRow | undefined>(rs => rs
-	.select("user_id", "username", "channel", "max_months")
-	.from("chat_data", "longest_sub")
-	.where("user_id = %s", userId)
-	.single()
-);
+export const getLongestSub = async (userId: string) => (await utilityQuery<LongestSubRow>("SELECT user_id, username, channel, max_months FROM longest_sub WHERE user_id = ? LIMIT 1", [userId]))[0] ?? undefined;
 
-export const getLongestSubRange = async (fromRank: number, toRank: number) => await core.Query.getRecordset<LongestSubRow[]>(rs => rs
-	.select("user_id", "username", "channel", "max_months")
-	.from("chat_data", "longest_sub")
-	.orderBy("max_months DESC")
-	.limit(Math.max(0, toRank - fromRank + 1))
-	.offset(Math.max(0, fromRank - 1))
+export const getLongestSubRange = async (fromRank: number, toRank: number) => await utilityQuery<LongestSubRow>(
+	"SELECT user_id, username, channel, max_months FROM longest_sub ORDER BY max_months DESC LIMIT ? OFFSET ?",
+	[Math.max(0, toRank - fromRank + 1), Math.max(0, fromRank - 1)]
 );
 
 /* ---------- Stream-Zustand (Start, Spiel, Kategoriewechsel) ---------- */

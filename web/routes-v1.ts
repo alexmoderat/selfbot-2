@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import { query as utilityQuery } from "../utils/utility-db.ts";
 import type { SupiDate } from "supi-core";
 import { Router, type NextFunction, type Request, type Response } from "express";
 
@@ -164,12 +165,9 @@ export const createV1Router = () => {
 		if (!user) {
 			return res.status(404).json({ error: "User not found" });
 		}
-		const rows = await core.Query.getRecordset<SightingRow[]>(rs => rs
-			.select("channel AS Channel_Name", "Seen_At", "Normalized_Text")
-			.from("chat_data", "first_message_sightings")
-			.where("User_ID = %s", user.id)
-			.orderBy("Seen_At ASC")
-			.limit(501)
+		const rows = await utilityQuery<SightingRow>(
+			'SELECT channel AS "Channel_Name", seen_at AS "Seen_At", normalized_text AS "Normalized_Text" FROM first_message_sightings WHERE user_id = ? ORDER BY seen_at ASC LIMIT 501',
+			[user.id]
 		);
 		const truncated = rows.length > 500;
 		const list = rows.slice(0, 500);
@@ -676,25 +674,24 @@ export const createV1Router = () => {
 		return res.json({ success: true, channel, id: termId });
 	}));
 
-	/* ---------- oeffentliche Bot-Liste (chat_data.known_bots, gepflegt vom autojoin-bot) ---------- */
+	/* ---------- oeffentliche Bot-Liste (known_bots in Postgres utility_next, gepflegt vom autojoin-bot) ---------- */
 
 	router.get("/v1/public/bots", route(async (req, res) => {
 		const limit = Math.min(Number.parseInt(one(req.query.limit) || "1000", 10), 10_000);
 		const offset = Number.parseInt(one(req.query.offset) || "0", 10) || 0;
-		const bots = await core.Query.raw(`SELECT user_id, login, source, added_at FROM chat_data.known_bots ORDER BY added_at DESC LIMIT ${limit} OFFSET ${offset}`);
-		const total = (await core.Query.raw("SELECT COUNT(*) AS c FROM chat_data.known_bots") as { c: number; }[])[0]?.c ?? 0;
+		const bots = await utilityQuery("SELECT user_id, login, source, added_at FROM known_bots ORDER BY added_at DESC LIMIT ? OFFSET ?", [limit, offset]);
+		const total = (await utilityQuery<{ c: number | string; }>("SELECT COUNT(*) AS c FROM known_bots"))[0]?.c ?? 0;
 		return res.json({ total: Number(total), limit, offset, bots });
 	}));
 	router.get("/v1/public/bots/stats", route(async (_req, res) => {
-		const rows = await core.Query.raw(`
-			SELECT COUNT(*) AS total, SUM(CASE WHEN source LIKE '%viewbot%' THEN 1 ELSE 0 END) AS viewbots,
-				SUM(CASE WHEN source LIKE '%followbot%' THEN 1 ELSE 0 END) AS followbots FROM chat_data.known_bots
-		`) as { total: number; viewbots: number; followbots: number; }[];
+		const rows = await utilityQuery<{ total: number | string; viewbots: number | string; followbots: number | string; }>(
+			"SELECT COUNT(*) AS total, SUM(CASE WHEN source LIKE '%viewbot%' THEN 1 ELSE 0 END) AS viewbots, SUM(CASE WHEN source LIKE '%followbot%' THEN 1 ELSE 0 END) AS followbots FROM known_bots"
+		);
 		return res.json({ total: Number(rows[0]?.total ?? 0), viewbots: Number(rows[0]?.viewbots ?? 0), followbots: Number(rows[0]?.followbots ?? 0) });
 	}));
 	router.get("/v1/public/bots/:login", route(async (req, res) => {
 		const login = String(req.params.login).toLowerCase().trim();
-		const rows = await core.Query.raw(`SELECT user_id, login, source, added_at FROM chat_data.known_bots WHERE login = '${core.Query.escapeString(login)}' OR user_id = '${core.Query.escapeString(login)}'`) as Record<string, unknown>[];
+		const rows = await utilityQuery("SELECT user_id, login, source, added_at FROM known_bots WHERE login = ? OR user_id = ?", [login, login]);
 		if (rows.length === 0) {
 			return res.status(404).json({ known_bot: false });
 		}
@@ -715,12 +712,11 @@ export const createV1Router = () => {
 			if (!bot.login) {
 				continue;
 			}
-			const userId = (bot.user_id) ? `'${core.Query.escapeString(String(bot.user_id))}'` : "NULL";
-			const source = (bot.source) ? `'${core.Query.escapeString(bot.source)}'` : "NULL";
-			await core.Query.raw(`
-				INSERT INTO chat_data.known_bots (login, user_id, source) VALUES ('${core.Query.escapeString(bot.login.toLowerCase())}', ${userId}, ${source})
-				ON DUPLICATE KEY UPDATE user_id = COALESCE(VALUES(user_id), user_id), source = COALESCE(VALUES(source), source)
-			`);
+			// known_bots gehoert dem autojoin-bot (geteilte Daten in Postgres utility_next)
+			await utilityQuery(
+				"INSERT INTO known_bots (login, user_id, source) VALUES (?, ?, ?) ON CONFLICT (login) DO UPDATE SET user_id = COALESCE(EXCLUDED.user_id, known_bots.user_id), source = COALESCE(EXCLUDED.source, known_bots.source)",
+				[bot.login.toLowerCase(), (bot.user_id) ? String(bot.user_id) : null, bot.source ?? null]
+			);
 			added++;
 		}
 		return res.json({ success: true, added });

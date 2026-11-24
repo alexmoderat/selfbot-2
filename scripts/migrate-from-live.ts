@@ -79,6 +79,7 @@ const SPECS: Spec[] = [
 	{ pg: "notifyGameChange", target: "Notify_Game_Change", schema: "selfbot2_data" },
 	{ pg: "titleNotify", target: "Title_Notify", schema: "selfbot2_data", overrides: { User_Alias: "userAlias" } },
 	{ pg: "titleNotifyOptout", target: "Title_Notify_Optout", schema: "selfbot2_data" },
+	{ pg: "spamDomains", target: "Spam_Domain", schema: "selfbot2_data", overrides: { Domain: "_id" } },
 	{ pg: "watchlist", target: "Watchlist", schema: "selfbot2_data" },
 	{ pg: "watchAlert", target: "Watch_Alert", schema: "selfbot2_data" },
 	{ pg: "tweetNotify", target: "Tweet_Notify", schema: "selfbot2_data" },

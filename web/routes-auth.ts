@@ -12,7 +12,7 @@ import { isResultFailure } from "../classes/command.ts";
 import { fetchGeoLocationData, toUserLocation } from "../utils/command-utils.ts";
 import { detectTimezone } from "../utils/timezones.ts";
 import { checkRunLimits } from "./command-runner.ts";
-import { MAX_REMINDER_TEXT, editReminder, isReminderSource, listReminders, removeReminder } from "./reminders.ts";
+import { MAX_REMINDER_TEXT, editReminder, isReminderSource, listReminderHistory, listReminders, removeReminder } from "./reminders.ts";
 import { COOKIE, LOGIN_COOKIE, SESSION_TTL, createLogin, createSession, currentLogin, deleteLogin, deleteSession, getSession, parseCookies } from "./sessions.ts";
 import { link, page, text } from "./html.ts";
 
@@ -163,6 +163,9 @@ export const createAuthRouter = (publicDir: string, basePath: string) => {
 		res.json({ sidebar: null });
 	}));
 
+	router.get("/api/my/reminders/history", locationRoute(async (user, _req, res) => {
+		res.json({ reminders: await listReminderHistory(user) });
+	}));
 	router.get("/api/my/reminders", locationRoute(async (user, _req, res) => {
 		res.json({ reminders: await listReminders(user) });
 	}));

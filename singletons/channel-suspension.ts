@@ -24,10 +24,13 @@ export const suspendChannel = async (channel: Channel, reason: string): Promise<
 	return true;
 };
 
-/** Wieder aktiv: vorherigen Mode herstellen und neu joinen; nur fuer vom Bot verwaltete Gruende */
-export const reactivateChannel = async (channel: Channel, platform: TwitchPlatform): Promise<boolean> => {
+/**
+ * Wieder aktiv: vorherigen Mode herstellen und neu joinen; nur fuer die angegebenen Gruende (Standard: die vom Bot verwalteten).
+ * "bot_banned" gibt nur das Unban-Event aus chatrooms-user-v1 frei.
+ */
+export const reactivateChannel = async (channel: Channel, platform: TwitchPlatform, reasons: ReadonlySet<string> = AUTO_MANAGED_REASONS): Promise<boolean> => {
 	const suspension = await getSuspension(channel);
-	if (!suspension || !AUTO_MANAGED_REASONS.has(suspension.reason)) {
+	if (!suspension || !reasons.has(suspension.reason)) {
 		return false;
 	}
 

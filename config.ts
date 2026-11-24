@@ -37,7 +37,17 @@ export type PlatformConfig = z.infer<typeof platformConfigSchema>;
 export type TwitchPlatformConfig = z.infer<typeof twitchPlatformSchema>;
 export type NetPlatformConfig = z.infer<typeof netPlatformSchema>;
 
+// Zugang zur geteilten Postgres-DB des utility-Bots (utility_next): Reminder, Command-Protokoll, Sichtungen, bekannte Bots
+const utilityPostgresSchema = z.object({
+	host: z.string(),
+	port: z.int().positive(),
+	user: z.string(),
+	password: z.string(),
+	database: z.string()
+});
+
 const configSchema = z.object({
+	utilityPostgres: utilityPostgresSchema.nullable().default(null),
 	responses: z.object({
 		commandErrorResponse: z.string(),
 		defaultBanphrase: z.string()

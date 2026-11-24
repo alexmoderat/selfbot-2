@@ -1,5 +1,7 @@
 import { defineChatModule } from "../../classes/chat-module.ts";
-import { deobfuscate, getLinkSpamReason, isTrustedSender, rolesFromBadges } from "../../utils/text-analysis.ts";
+import { deobfuscate, getHiddenDomains, getLinkSpamReason, isTrustedSender, rolesFromBadges } from "../../utils/text-analysis.ts";
+import * as spamDomains from "../../singletons/spam-domains.ts";
+import { mayBanPhraseHit } from "../../utils/phrase-ban-gate.ts";
 import { formatBanphraseReason, localizeViewbotReason } from "../../utils/ban-reason.ts";
 
 /**
@@ -25,6 +27,9 @@ export default defineChatModule({
 	name: "banphrase-filter",
 	description: "Bans or times out on moderation banphrase hits and link spam.",
 	scope: "global",
+	initialize: async () => {
+		await spamDomains.initialize();
+	},
 	handlers: {
 		message: async (context) => {
 			const { channel, user, message, data } = context;
@@ -72,6 +77,12 @@ export default defineChatModule({
 				const status = (evader) ? "BAN EVADER" : (suspicious) ? "SUSPICIOUS" : "REGULAR";
 				sb.modules.moderation.phrases.recordHit(matched, channel.ID);
 
+				// Nur komischer Name UND juenger als 7 Tage wird gebannt, sonst keine Aktion; Ban-Evader/Verdaechtige immer wie bisher
+				if (!evader && !suspicious && !(await mayBanPhraseHit(user.Name, userId, matched, sb.modules.moderation.phrases.getPreset("sellerbot")?.ID ?? null))) {
+					console.warn(`[banphrase-filter] "${matched.Phrase}" von ${user.Name} in #${channel.Name} - kein komischer Name oder aelter als 7 Tage, keine Aktion`);
+					return;
+				}
+
 				const localizedReason = localizeViewbotReason(channel.Name, matched.Reason || matched.Phrase);
 				const reason = formatBanphraseReason(localizedReason, context.platform.selfName);
 				const ok = await sb.modules.moderation.actions.banUser(sb.modules.moderation.actions.targetFromChannel(channel, userId, user.Name), { reason, duration, status, automated: true });
@@ -85,6 +96,42 @@ export default defineChatModule({
 				}
 
 				return;
+			}
+
+			// Gelernte Spam-Domains und absichtlich versteckte Links (alexmoderat, 10.11.2026, Vorfall dovie.tv)
+			if (!trusted) {
+				const learned = spamDomains.findInMessage(message);
+				const hidden = (learned) ? null : getHiddenDomains(message)[0] ?? null;
+				const domain = learned ?? hidden;
+				if (domain && sb.modules.moderation.claim(context.messageId)) {
+					lastMessage.delete(bufferKey);
+					const publicReason = (learned) ? `Spam link (${domain})` : `Hidden link (${domain})`;
+					const status = (evader) ? "BAN EVADER LINKSPAM" : (suspicious) ? "SUSPICIOUS LINKSPAM" : "REGULAR LINKSPAM";
+					const ok = await sb.modules.moderation.actions.banUser(sb.modules.moderation.actions.targetFromChannel(channel, userId, user.Name), {
+						reason: formatBanphraseReason(publicReason, context.platform.selfName),
+						status,
+						automated: true
+					});
+					if (learned) {
+						spamDomains.recordHit(learned);
+					}
+					else if (hidden) {
+						// Versteckt gepostete Domain gleich lernen, damit sie auch offen geschrieben greift
+						await spamDomains.addDomain(hidden, {
+							learnedBy: `${context.platform.selfName} (hidden link)`,
+							sourceChannel: channel.Name,
+							sourceUser: user.Name,
+							sourceMessage: message
+						}).catch((e: unknown) => console.warn("[banphrase-filter] Spam-Domain speichern fehlgeschlagen", e));
+					}
+
+					console.log(`[banphrase-filter] ${(learned) ? "Gelernte Spam-Domain" : "Versteckter Link"} ${domain} von ${user.Name} in #${channel.Name}`);
+					if (ok) {
+						await sb.modules.moderation.actions.announceBan(channel.Name, user.Name, publicReason, null);
+						await sb.modules.moderation.actions.announceAutobanCount(channel);
+					}
+					return;
+				}
 			}
 
 			// Link-Spam

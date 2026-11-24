@@ -1,6 +1,7 @@
 import type { Channel, ChannelMode } from "../classes/channel.ts";
 import type { TwitchPlatform } from "../platforms/twitch.ts";
 import { fetchModeratedChannels, fetchTwitchUser } from "../platforms/twitch-utils.ts";
+import { pubsub } from "./pubsub.ts";
 
 // Channels betreten und verlassen, aus sb-v2s singletons/channels.ts (join/part/findMissing). Im selfbot heisst
 // "betreten": Channel-Eintrag aktiv (Mode Moderator, wo der Bot moddet, sonst Write) und EventSub/PubSub abonniert.
@@ -69,6 +70,22 @@ export const joinMessages = (botName: string, isMod: boolean, prefix: string) =>
 export const markModerator = async (channel: Channel) => {
 	await channel.saveProperty("Mode", "Moderator");
 	await getTwitch().joinChannel(channel);
+};
+
+/** Mode folgt dem Mod-Status des Bots (Moderator <-> Write); false = nichts geaendert */
+export const setModerator = async (channel: Channel, isMod: boolean) => {
+	const mode = (isMod) ? "Moderator" : "Write";
+	if (channel.Mode === mode) {
+		return false;
+	}
+
+	const previous = channel.Mode;
+	await channel.saveProperty("Mode", mode);
+	pubsub.unsubscribeChannel(channel);
+	pubsub.subscribeChannel(channel);
+	void getTwitch().subscribeFollows(channel);
+	console.log(`[channels] #${channel.Name}: ${previous} -> ${mode}`);
+	return true;
 };
 
 /** Manuell verlassen (part) */

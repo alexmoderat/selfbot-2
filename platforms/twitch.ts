@@ -23,6 +23,9 @@ const ALTERNATE_SUFFIX = / ?\u{E0000}$/u;
  * Twitch-Plattform ohne Webhook: Chat und Usernotices (Sub/Resub/Gift/Raid) per IRC (lesen und senden), Stream-Status
  * und Mod-Ereignisse per PubSub, Follows per EventSub-WebSocket (nur Channels, die es brauchen).
  */
+// Kanal-Hinweise, die als "channelState" an die Chat-Module gehen (wie DontAddThisBots NOTICE)
+const CHANNEL_STATE_IDS: ReadonlySet<string> = new Set(["msg_banned", "msg_channel_suspended", "msg_rejected_mandatory", "msg_followersonly", "msg_subsonly", "msg_verified_email", "msg_requires_verified_phone_number"]);
+
 export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 	readonly #seenMessages = new Map<string, number>();
 	// Eigene gesendete Nachrichten (Channel-ID + Text -> Zeitpunkt): der Bot laeuft als alexmoderat, darf also eigene
@@ -51,41 +54,38 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 		});
 	}
 
-	/** NOTICE wie bei DontAddThisBot: gebannt -> Channel deaktivieren, gesperrt -> melden, abgelehnte Nachricht -> nur Log (keine Antwort, kein Schleifenrisiko) */
-	async #handleRoomNotice (login: string, messageId: string) {
-		const channel = sb.Channel.get(login, this);
-		const { suspendChannel } = await import("../singletons/channel-suspension.ts");
-		if (messageId === "msg_banned") {
-			console.warn(`[irc] Banned from channel ${login}`);
-			if (channel) {
-				await suspendChannel(channel, "banned");
-			}
+	/**
+	 * NOTICE wie bei DontAddThisBot (events/NOTICE.js): Kanal-Hinweise (gebannt, gesperrt, Nachricht abgelehnt) gehen als
+	 * "channelState" an die Chat-Module; die Behandlung (Channel inaktiv setzen usw.) uebernimmt channel-suspension.
+	 */
+	#handleRoomNotice (login: string, messageId: string) {
+		if (!CHANNEL_STATE_IDS.has(messageId)) {
+			return;
 		}
-		else if (messageId === "msg_channel_suspended") {
-			console.warn(`[irc] Suspended channel ${login}`);
-		}
-		else if (messageId === "msg_rejected_mandatory") {
-			console.warn(`[irc] Nachricht in ${login} von den Moderations-Einstellungen abgelehnt`);
+
+		const channel = Channel.get(login, this);
+		if (channel) {
+			sb.ChatModule.dispatch("channelState", { platform: this, channel, msgId: messageId, text: "" });
 		}
 	}
 
-	/** CLEARCHAT auf den Bot: Bann oder Timeout ab einer Stunde -> Channel verlassen und deaktivieren, kurzer Timeout -> nur verlassen (wie DontAddThisBot) */
-	async #handleSelfCleared (login: string, duration: number | null) {
-		const channel = sb.Channel.get(login, this);
-		const { suspendChannel } = await import("../singletons/channel-suspension.ts");
-		const { sendAlert } = await import("../singletons/moderation.ts");
-		if (duration === null || duration >= 3600) {
-			if (channel) {
-				await suspendChannel(channel, (duration === null) ? "banned" : "timeout");
-			}
-		}
-		else {
-			ircReader.part(login);
+	/** CLEARCHAT auf den Bot: wie im Live-Bot nur als Warnung - Bann und Unban kommen aus PubSub (chatrooms-user-v1) */
+	#handleSelfCleared (login: string, duration: number | null) {
+		console.warn(`[irc] ${(duration === null) ? "Banned" : `Timed out for ${duration}s`} in ${login}: ${this.selfName}`);
+	}
+
+	/** Mod-Status folgt dem USERSTATE: Moderator <-> Write; VIP, Read und Inactive bleiben, der eigene Channel auch */
+	async #handleUserstate (login: string, isMod: boolean) {
+		const channel = Channel.get(login, this);
+		if (!channel || !channel.Specific_ID || channel.Mode === "Inactive" || channel.Mode === "Read" || channel.Name === this.selfName) {
+			return;
 		}
 
-		const what = (duration === null) ? "BANNED" : `TIMEOUT ${duration}s`;
-		console.warn(`[irc] ${what} in ${login}`);
-		await sendAlert(`⚠️ **Bot ${what}** in #${login}`).catch(() => {});
+		const wanted = (isMod) ? channel.Mode !== "Moderator" : channel.Mode === "Moderator";
+		if (wanted) {
+			const { setModerator } = await import("../singletons/channel-manager.ts");
+			await setModerator(channel, isMod);
+		}
 	}
 
 	async connect () {
@@ -99,8 +99,9 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 					.finally(() => this.#ircFirstMessage.delete(event.message_id));
 			},
 			notice: event => this.#handleChatNotification(event),
-			roomNotice: (login, id) => void this.#handleRoomNotice(login, id).catch((e: unknown) => console.warn("[irc] NOTICE nicht verarbeitet", e)),
-			selfCleared: (login, duration) => void this.#handleSelfCleared(login, duration).catch((e: unknown) => console.warn("[irc] CLEARCHAT nicht verarbeitet", e))
+			roomNotice: (login, id) => this.#handleRoomNotice(login, id),
+			selfCleared: (login, duration) => this.#handleSelfCleared(login, duration),
+			userstate: (login, isMod) => void this.#handleUserstate(login, isMod).catch((e: unknown) => console.warn("[userstate] Mode-Wechsel fehlgeschlagen", e))
 		}).catch((e: unknown) => console.warn("[irc] Start fehlgeschlagen", e));
 
 		pubsub.init(this);

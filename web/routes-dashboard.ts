@@ -6,6 +6,10 @@ import * as phrases from "../singletons/moderation-phrases.ts";
 import * as customCommands from "../singletons/custom-commands.ts";
 import { partChannel } from "../singletons/channel-manager.ts";
 import { escape, resolveStreamer, watchStreamer, watchTitle } from "../singletons/notifications.ts";
+import * as raidNotify from "../singletons/raid-notify.ts";
+import * as spamDomains from "../singletons/spam-domains.ts";
+import { HANDLE, accountExists, cleanHandle, cleanMessage, cleanTimes } from "../utils/tweet-notify.ts";
+import { MAX_ITEMS, MAX_LEAD_S, MIN_LEAD_S, RAID_TEXT_MAX, cleanItemText, clampLead, defaultText, newItem } from "../utils/raid-notify.ts";
 import { fetchTwitchUser } from "../platforms/twitch-utils.ts";
 import { applyLevel, effectiveLevel, parseLevel, type CommandLevel } from "../utils/command-levels.ts";
 import { setAutobanSwitch } from "../singletons/autoban-log.ts";
@@ -13,6 +17,7 @@ import { BANPHRASE_REASONS, validateBanphraseReason } from "../utils/ban-reason.
 import { isAdminLogin, requireAdmin, requireSession, type SessionRequest } from "./sessions.ts";
 import { getConfig } from "../config.ts";
 import { loadOtherBotCommands, type ListedCommand } from "../utils/command-listing.ts";
+import { query as utilityQuery } from "../utils/utility-db.ts";
 
 /**
  * Dashboard-API aus sb-v2s auth-server.ts (/api/me, /api/admin/*, /api/banphrases, /api/commands, /api/settings/*,
@@ -67,11 +72,23 @@ const channelSettings = async (channel: Channel) => ({
 	moderation: ((await channel.getDataProperty("autobanDisabled")) === true) ? "disabled" : "automatic",
 	crossban: (await channel.getDataProperty("crossbanOptIn")) === true,
 	// !add/!remove (7tv) nur fuer den Streamer - wie "7tv access streamer|mods" (ninou2, 29.10.2026: auch im Dashboard)
-	sevenTvAccess: ((await channel.getDataProperty("sevenTvStreamerOnly")) === true) ? "streamer" : "mods"
+	sevenTvAccess: ((await channel.getDataProperty("sevenTvStreamerOnly")) === true) ? "streamer" : "mods",
+	// ninou2, 13.11.2026: neue globale Badges im Chat melden, standardmaessig aus, eigener Textteil
+	badgeAlerts: (await channel.getDataProperty("badgeAlerts"))?.enabled === true,
+	badgeAlertsMessage: (await channel.getDataProperty("badgeAlerts"))?.message ?? "",
+	// Raid Notify (ninou2, 14.11.2026): standardmaessig aus, danach erscheint der Punkt Raid Notify in den Notifications
+	raidNotify: (await raidNotify.getConfig(channel)).enabled,
+	raidNotifyActive: await raidActiveCount(channel)
 });
 
+// Zahl der eingeschalteten Raid-Benachrichtigungen (0, wenn Raid Notify aus ist) fuer die Seitenleiste
+const raidActiveCount = async (channel: Channel) => {
+	const config = await raidNotify.getConfig(channel);
+	return (config.enabled) ? config.items.filter(i => i.on).length : 0;
+};
+
 const applyChannelSettings = async (req: Req, channel: Channel) => {
-	const { commandsAllowed, moderation, crossban, sevenTvAccess } = req.body;
+	const { commandsAllowed, moderation, crossban, sevenTvAccess, badgeAlerts, badgeAlertsMessage, raidNotify: raidNotifyWanted } = req.body;
 	if (typeof commandsAllowed === "boolean") {
 		const by = await issuer(req);
 		await setBlock(channelBlock(channel), !commandsAllowed, () => Filter.create({ Channel: channel.ID, Type: "Blacklist", Response: "None", Issued_By: by }));
@@ -85,6 +102,16 @@ const applyChannelSettings = async (req: Req, channel: Channel) => {
 	if (sevenTvAccess === "streamer" || sevenTvAccess === "mods") {
 		await channel.setDataProperty("sevenTvStreamerOnly", sevenTvAccess === "streamer");
 	}
+	if (typeof badgeAlerts === "boolean" || typeof badgeAlertsMessage === "string") {
+		const current = (await channel.getDataProperty("badgeAlerts")) ?? { enabled: false };
+		await channel.setDataProperty("badgeAlerts", {
+			enabled: (typeof badgeAlerts === "boolean") ? badgeAlerts : current.enabled === true,
+			message: (typeof badgeAlertsMessage === "string") ? badgeAlertsMessage.replaceAll(/[\r\n]+/g, " ").trim().slice(0, 200) : (current.message ?? "")
+		});
+	}
+	if (typeof raidNotifyWanted === "boolean") {
+		await raidNotify.setEnabled(channel, raidNotifyWanted);
+	}
 	return await channelSettings(channel);
 };
 
@@ -95,17 +122,39 @@ const applyChannelSettings = async (req: Req, channel: Channel) => {
 const usageCounts = async (channel: Channel) => {
 	const [rows, utility] = await Promise.all([
 		core.Query.raw(`SELECT Command, COUNT(*) AS Uses FROM selfbot2_core.Command_Execution WHERE Channel = ${channel.ID} GROUP BY Command`) as Promise<{ Command: string; Uses: number | bigint; }[]>,
-		core.Query.raw(`SELECT command AS Command, COUNT(*) AS Uses FROM ${UTILITY_TABLE} WHERE channel = '${core.Query.escapeString(channel.Name)}' GROUP BY command`) as Promise<{ Command: string; Uses: number | bigint; }[]>
+		utilityQuery<{ Command: string; Uses: number | bigint; }>(`SELECT command AS "Command", COUNT(*) AS "Uses" FROM ${UTILITY_TABLE} WHERE channel = ? GROUP BY command`, [channel.Name])
 	]);
 	return addUtilityRows(new Map(rows.map(i => [i.Command, Number(i.Uses)])), utility);
 };
 
+/** Zuletzt benutzt je Command im Channel (eigene Aufrufe und utility-bot), ISO-Zeit (ninou2, 14.11.2026: Sortierung nach letzter Benutzung) */
+const lastUsedCounts = async (channel: Channel) => {
+	const [own, utility] = await Promise.all([
+		core.Query.raw(`SELECT Command, MAX(Executed) AS Last FROM selfbot2_core.Command_Execution WHERE Channel = ${channel.ID} GROUP BY Command`) as Promise<{ Command: string; Last: Date | null; }[]>,
+		utilityQuery<{ Command: string; Last: Date | null; }>(`SELECT command AS "Command", MAX(executed_at) AS "Last" FROM ${UTILITY_TABLE} WHERE channel = ? GROUP BY command`, [channel.Name])
+	]);
+	const map = new Map<string, number>();
+	const add = (name: string, value: Date | null) => {
+		const time = (value) ? new Date(value).getTime() : Number.NaN;
+		if (!Number.isNaN(time) && time > (map.get(name) ?? 0)) {
+			map.set(name, time);
+		}
+	};
+	for (const row of own) {
+		add(row.Command, row.Last);
+	}
+	for (const row of utility) {
+		add(ownName(row.Command), row.Last);
+	}
+	return new Map([...map].map(([name, time]) => [name, new Date(time).toISOString()]));
+};
+
 /**
- * Aufrufe des utility-bots (chat_data.utility_command_executions, seit 07.11.2026) zaehlen mit - ninou2, 07.11.2026:
+ * Aufrufe des utility-bots (Postgres utility_next, Tabelle command_executions, seit 07.11.2026) zaehlen mit - ninou2, 07.11.2026:
  * "commands tab should include all COMMANDS that the [bot] execute, does not matter if its by [the utility-bot]
  * or if it come from the supibot code". Utility-Namen, die bei uns ein Alias sind, laufen unter unserem Namen.
  */
-const UTILITY_TABLE = "chat_data.utility_command_executions";
+const UTILITY_TABLE = "command_executions";
 /** Unter welchen Namen der utility-bot einen unserer Commands protokolliert haben kann (Name und Aliase) */
 const utilityNamesFor = (name: string) => {
 	const command = sb.Command.get(name);
@@ -127,7 +176,7 @@ const addUtilityRows = (map: Map<string, number>, rows: { Command: string; Uses:
 const globalUsageCounts = async () => {
 	const [own, utility] = await Promise.all([
 		core.Query.raw("SELECT Command, COUNT(*) AS Uses FROM selfbot2_core.Command_Execution WHERE Command NOT LIKE 'custom:%' GROUP BY Command") as Promise<{ Command: string; Uses: number | bigint; }[]>,
-		core.Query.raw(`SELECT command AS Command, COUNT(*) AS Uses FROM ${UTILITY_TABLE} GROUP BY command`) as Promise<{ Command: string; Uses: number | bigint; }[]>
+		utilityQuery<{ Command: string; Uses: number | bigint; }>(`SELECT command AS "Command", COUNT(*) AS "Uses" FROM ${UTILITY_TABLE} GROUP BY command`)
 	]);
 	return addUtilityRows(new Map(own.map(i => [i.Command, Number(i.Uses)])), utility);
 };
@@ -161,22 +210,20 @@ const commandOptions = (body: Record<string, unknown>) => ({
 
 /* ---------- notify / banwatch ---------- */
 
-const notifyRows = async (channel: Channel) => (await core.Query.getRecordset<{ Streamer_Login: string; Message: string | null; }[]>(rs => rs
-	.select("Streamer_Login", "Message")
-	.from("selfbot2_data", "Notify_Live")
-	.where("Channel = %n", channel.ID)
-	.orderBy("Added ASC")
-)).map(i => ({ streamer: i.Streamer_Login, message: i.Message ?? "" }));
+const notifyRows = async (channel: Channel) => (await core.Query.raw(`SELECT Streamer_Login, Message, Times, Added FROM selfbot2_data.Notify_Live WHERE Channel = ${channel.ID} ORDER BY Added ASC`) as { Streamer_Login: string; Message: string | null; Times: number; Added: Date; }[])
+	.map(i => ({ streamer: i.Streamer_Login, message: i.Message ?? "", times: cleanTimes(i.Times), added: i.Added }));
 
-const addNotify = async (channel: Channel, streamerLogin: string, message: string) => {
+// message/times nur setzen, wenn angegeben (undefined = unveraendert), damit das Aendern eines Felds das andere nicht ueberschreibt
+const addNotify = async (channel: Channel, streamerLogin: string, message?: string, times?: unknown) => {
 	const streamer = await resolveStreamer(streamerLogin);
 	if (!streamer) {
 		return false;
 	}
+	const messageValue = (message === undefined) ? "Message" : (message) ? escape(message) : "NULL";
 	await core.Query.raw(`
-		INSERT INTO selfbot2_data.Notify_Live (Channel, Streamer_ID, Streamer_Login, Message)
-		VALUES (${channel.ID}, ${escape(streamer.id)}, ${escape(streamer.login)}, ${(message) ? escape(message) : "NULL"})
-		ON DUPLICATE KEY UPDATE Streamer_Login = VALUES(Streamer_Login), Message = VALUES(Message)
+		INSERT INTO selfbot2_data.Notify_Live (Channel, Streamer_ID, Streamer_Login, Message, Times)
+		VALUES (${channel.ID}, ${escape(streamer.id)}, ${escape(streamer.login)}, ${(message) ? escape(message) : "NULL"}, ${(times === undefined) ? 1 : cleanTimes(times)})
+		ON DUPLICATE KEY UPDATE Streamer_Login = VALUES(Streamer_Login)${(message === undefined) ? "" : `, Message = ${messageValue}`}${(times === undefined) ? "" : `, Times = ${cleanTimes(times)}`}
 	`);
 	watchStreamer(streamer.id);
 	watchTitle(streamer.id);
@@ -442,7 +489,6 @@ export const createDashboardRouter = () => {
 		// ninou2, 07.11.2026 (Leaderboard): "when [clicking] the command it show a leaderboard with users use",
 		// "like a global command use across all channels" - Rangliste der User ueber alle Channels, beide Bots
 		if (req.query.global === "1" && req.query.list === "1") {
-			const names = utilityNamesFor(name).map(i => `'${core.Query.escapeString(i)}'`).join(", ");
 			const [own, utility] = await Promise.all([
 				core.Query.raw(`
 					SELECT u.Name AS Name, COUNT(*) AS Uses
@@ -450,7 +496,7 @@ export const createDashboardRouter = () => {
 					WHERE e.Command = '${core.Query.escapeString(name)}'
 					GROUP BY e.User_Alias
 				`) as Promise<{ Name: string; Uses: number | bigint; }[]>,
-				core.Query.raw(`SELECT username AS Name, COUNT(*) AS Uses FROM ${UTILITY_TABLE} WHERE command IN (${names}) GROUP BY username`) as Promise<{ Name: string; Uses: number | bigint; }[]>
+				utilityQuery<{ Name: string; Uses: number | bigint; }>(`SELECT username AS "Name", COUNT(*) AS "Uses" FROM ${UTILITY_TABLE} WHERE command = ANY(?) GROUP BY username`, [utilityNamesFor(name)])
 			]);
 			const merged = new Map<string, number>();
 			for (const row of [...own, ...utility]) {
@@ -465,14 +511,13 @@ export const createDashboardRouter = () => {
 
 		if (req.query.global === "1") {
 			const login = core.Query.escapeString((req as SessionRequest).sess?.username?.toLowerCase() ?? "");
-			const names = utilityNamesFor(name).map(i => `'${core.Query.escapeString(i)}'`).join(", ");
 			const [[own], [utility]] = await Promise.all([
 				core.Query.raw(`
 					SELECT COUNT(*) AS Total, COALESCE(SUM(u.Name = '${login}'), 0) AS Mine
 					FROM selfbot2_core.Command_Execution e JOIN selfbot2_core.User_Alias u ON u.ID = e.User_Alias
 					WHERE e.Command = '${core.Query.escapeString(name)}'
 				`) as Promise<{ Total: number | bigint; Mine: number | bigint | string; }[]>,
-				core.Query.raw(`SELECT COUNT(*) AS Total, COALESCE(SUM(username = '${login}'), 0) AS Mine FROM ${UTILITY_TABLE} WHERE command IN (${names})`) as Promise<{ Total: number | bigint; Mine: number | bigint | string; }[]>
+				utilityQuery<{ Total: number | bigint; Mine: number | bigint | string; }>(`SELECT COUNT(*) AS "Total", COUNT(*) FILTER (WHERE username = ?) AS "Mine" FROM ${UTILITY_TABLE} WHERE command = ANY(?)`, [login, utilityNamesFor(name)])
 			]);
 			res.json({
 				total: Number(own?.Total ?? 0) + Number(utility?.Total ?? 0),
@@ -492,11 +537,7 @@ export const createDashboardRouter = () => {
 			`) as Promise<{ Name: string; Uses: number | bigint; }[]>,
 			(custom)
 				? Promise.resolve([] as { Name: string; Uses: number | bigint; }[])
-				: core.Query.raw(`
-					SELECT username AS Name, COUNT(*) AS Uses FROM ${UTILITY_TABLE}
-					WHERE channel = '${core.Query.escapeString(channel.Name)}' AND command IN (${utilityNamesFor(name).map(i => `'${core.Query.escapeString(i)}'`).join(", ")})
-					GROUP BY username
-				`) as Promise<{ Name: string; Uses: number | bigint; }[]>
+				: utilityQuery<{ Name: string; Uses: number | bigint; }>(`SELECT username AS "Name", COUNT(*) AS "Uses" FROM ${UTILITY_TABLE} WHERE channel = ? AND command = ANY(?) GROUP BY username`, [channel.Name, utilityNamesFor(name)])
 		]);
 		const merged = new Map<string, number>();
 		for (const row of [...rows, ...utility]) {
@@ -524,7 +565,7 @@ export const createDashboardRouter = () => {
 		// ninou2, 07.11.2026: "directly next to the command name add alias (the one most used by the users)", z.B. "botwebsite (!bw)"
 		const [ownInv, utilityInv] = await Promise.all([
 			core.Query.raw("SELECT Command, LOWER(Invocation) AS Invocation, COUNT(*) AS Uses FROM selfbot2_core.Command_Execution WHERE Command NOT LIKE 'custom:%' AND Invocation IS NOT NULL GROUP BY Command, LOWER(Invocation)") as Promise<{ Command: string; Invocation: string; Uses: number | bigint; }[]>,
-			core.Query.raw(`SELECT command AS Command, invocation AS Invocation, COUNT(*) AS Uses FROM ${UTILITY_TABLE} WHERE invocation IS NOT NULL GROUP BY command, invocation`) as Promise<{ Command: string; Invocation: string; Uses: number | bigint; }[]>
+			utilityQuery<{ Command: string; Invocation: string; Uses: number | bigint; }>(`SELECT command AS "Command", invocation AS "Invocation", COUNT(*) AS "Uses" FROM ${UTILITY_TABLE} WHERE invocation IS NOT NULL GROUP BY command, invocation`)
 		]);
 		const invocations = new Map<string, Map<string, number>>();
 		for (const row of [...ownInv, ...utilityInv.map(i => ({ ...i, Command: ownName(i.Command) }))]) {
@@ -548,13 +589,14 @@ export const createDashboardRouter = () => {
 		if (!channel) {
 			return;
 		}
-		const [uses, globalUses] = await Promise.all([usageCounts(channel), globalUsageCounts()]);
+		const [uses, globalUses, lastUsed] = await Promise.all([usageCounts(channel), globalUsageCounts(), lastUsedCounts(channel).catch(() => new Map<string, string>())]);
 		const levels = (await channel.getDataProperty("commandLevels")) ?? {};
 		res.json([...sb.Command.data.values()]
 			.filter(i => !i.Flags.includes("owner"))
 			.map(i => ({
 				name: i.Name,
 				uses: uses.get(i.Name) ?? 0,
+				lastUsed: lastUsed.get(i.Name) ?? null,
 				globalUses: globalUses.get(i.Name) ?? 0,
 				aliases: i.Aliases,
 				description: i.Description,
@@ -570,6 +612,7 @@ export const createDashboardRouter = () => {
 			.concat(utilityOnlyCommands().map(i => ({
 				name: i.Name,
 				uses: uses.get(i.Name) ?? 0,
+				lastUsed: lastUsed.get(i.Name) ?? null,
 				globalUses: globalUses.get(i.Name) ?? 0,
 				aliases: i.Aliases,
 				description: i.Description,
@@ -626,22 +669,44 @@ export const createDashboardRouter = () => {
 		}
 	}));
 
-	/* ---------- titlenotify ---------- */
-	// ninou2, 27.10.2026: "need to add the title notification tab too". Alarme gehoeren je einer Person: neue legt die
-	// angemeldete Person fuer sich an, die Channel-Besitzerin kann jeden Alarm in ihrem Channel entfernen.
-	const titleNotifyRows = async (channel: Channel) => (await core.Query.raw(`
-		SELECT t.Streamer_Login AS streamer, u.Name AS user, t.Added AS added
-		FROM selfbot2_data.Title_Notify t JOIN selfbot2_core.User_Alias u ON u.ID = t.User_Alias
-		WHERE t.Channel = ${channel.ID}
-		ORDER BY t.Streamer_Login, u.Name
-	`) as { streamer: string; user: string; added: Date; }[]);
+	/* ---------- titlenotify / tweetnotify ---------- */
+	// ninou2, 27.10./13.11.2026: Alarme gehoeren der Person, die sie angelegt hat, nicht dem Channel: "everything should be account
+	// related and not shared", "even if the command is created from another chat, it should only show [to] the person ... his
+	// own notifications on the website". Die Seite zeigt deshalb alle Alarme der angemeldeten Person (ueber alle Channels, in
+	// denen sie welche angelegt hat); die Meldung selbst erscheint in dem Channel, in dem der Alarm angelegt wurde.
+	const channelLabel = (channelId: number) => sb.Channel.get(channelId)?.Name ?? String(channelId);
+
+	const titleNotifyRows = async (userAlias: number) => (await core.Query.raw(`SELECT Channel, Streamer_Login, Message, Times, Added FROM selfbot2_data.Title_Notify WHERE User_Alias = ${userAlias}`) as { Channel: number; Streamer_Login: string; Message: string | null; Times: number; Added: Date; }[])
+		.map(i => ({ streamer: i.Streamer_Login, times: cleanTimes(i.Times), channel: channelLabel(i.Channel), message: i.Message ?? "", added: i.Added }))
+		.sort((a, b) => a.streamer.localeCompare(b.streamer) || a.channel.localeCompare(b.channel));
+
+	const tweetNotifyRows = async (userAlias: number) => (await core.Query.raw(`SELECT Channel, Account, Message, Times, Added FROM selfbot2_data.Tweet_Notify WHERE User_Alias = ${userAlias}`) as { Channel: number; Account: string; Message: string | null; Times: number; Added: Date; }[])
+		.map(i => ({ account: i.Account, times: cleanTimes(i.Times), channel: channelLabel(i.Channel), message: i.Message ?? "", added: i.Added }))
+		.sort((a, b) => a.account.localeCompare(b.account) || a.channel.localeCompare(b.channel));
+
+	// Nur die mitgeschickten Felder aendern: message und/oder times (Klick auf den Text oder die Anzahl in der Tabelle)
+	const bodyFields = (body: Record<string, unknown>) => {
+		const parts: string[] = [];
+		if (body.message !== undefined) {
+			const message = cleanMessage(body.message);
+			parts.push(`Message = ${(message) ? escape(message) : "NULL"}`);
+		}
+		if (body.times !== undefined) {
+			parts.push(`Times = ${cleanTimes(body.times)}`);
+		}
+		return parts;
+	};
+
+	// Kanalname aus der URL -> Channel-ID (nur Channels, in denen der Bot ist)
+	const urlChannelId = (req: Req) => findChannel(String(req.params.channel ?? "").toLowerCase())?.ID ?? null;
 
 	router.get("/api/titlenotify", requireSession, route(async (req, res) => {
-		const channel = sessionChannel(req, res);
-		if (channel) {
-			res.json(await titleNotifyRows(channel));
-		}
+		res.json(await titleNotifyRows(await issuer(req)));
 	}));
+	router.get("/api/tweetnotify", requireSession, route(async (req, res) => {
+		res.json(await tweetNotifyRows(await issuer(req)));
+	}));
+
 	router.post("/api/titlenotify", requireSession, route(async (req, res) => {
 		const channel = sessionChannel(req, res);
 		if (!channel) {
@@ -659,22 +724,181 @@ export const createDashboardRouter = () => {
 			return;
 		}
 		watchTitle(streamer.id);
+		const me = await issuer(req);
+		const message = cleanMessage(req.body.message);
 		await core.Query.raw(`
-			INSERT IGNORE INTO selfbot2_data.Title_Notify (Channel, Streamer_ID, Streamer_Login, User_Alias)
-			VALUES (${channel.ID}, ${escape(streamer.id)}, ${escape(streamer.login)}, ${await issuer(req)})
+			INSERT INTO selfbot2_data.Title_Notify (Channel, Streamer_ID, Streamer_Login, User_Alias, Message, Times)
+			VALUES (${channel.ID}, ${escape(streamer.id)}, ${escape(streamer.login)}, ${me}, ${(message) ? escape(message) : "NULL"}, ${cleanTimes(req.body.times)})
+			ON DUPLICATE KEY UPDATE Message = VALUES(Message), Times = VALUES(Times)
 		`);
-		res.json(await titleNotifyRows(channel));
+		res.json(await titleNotifyRows(me));
 	}));
-	router.delete("/api/titlenotify/:streamer/:user", requireSession, route(async (req, res) => {
+	router.post("/api/tweetnotify", requireSession, route(async (req, res) => {
 		const channel = sessionChannel(req, res);
 		if (!channel) {
 			return;
 		}
-		const user = await sb.User.get(req.params.user ?? "");
-		if (user) {
-			await core.Query.raw(`DELETE FROM selfbot2_data.Title_Notify WHERE Channel = ${channel.ID} AND User_Alias = ${user.ID} AND Streamer_Login = ${escape(String(req.params.streamer ?? "").toLowerCase())}`);
+		const account = cleanHandle(str(req.body.account));
+		if (!HANDLE.test(account) || !(await accountExists(account))) {
+			res.status(404).json({ error: "account not found or has no public tweets" });
+			return;
 		}
-		res.json(await titleNotifyRows(channel));
+		const me = await issuer(req);
+		const message = cleanMessage(req.body.message);
+		await core.Query.raw(`
+			INSERT INTO selfbot2_data.Tweet_Notify (Channel, Account, User_Alias, Message, Times)
+			VALUES (${channel.ID}, ${escape(account)}, ${me}, ${(message) ? escape(message) : "NULL"}, ${cleanTimes(req.body.times)})
+			ON DUPLICATE KEY UPDATE Message = VALUES(Message), Times = VALUES(Times)
+		`);
+		res.json(await tweetNotifyRows(me));
+	}));
+
+	router.put("/api/titlenotify/:streamer/:channel", requireSession, route(async (req, res) => {
+		const me = await issuer(req);
+		const channelId = urlChannelId(req);
+		const fields = bodyFields(req.body);
+		if (channelId !== null && fields.length > 0) {
+			await core.Query.raw(`UPDATE selfbot2_data.Title_Notify SET ${fields.join(", ")} WHERE Channel = ${channelId} AND User_Alias = ${me} AND Streamer_Login = ${escape(String(req.params.streamer ?? "").toLowerCase())}`);
+		}
+		res.json(await titleNotifyRows(me));
+	}));
+	router.put("/api/tweetnotify/:account/:channel", requireSession, route(async (req, res) => {
+		const me = await issuer(req);
+		const channelId = urlChannelId(req);
+		const fields = bodyFields(req.body);
+		if (channelId !== null && fields.length > 0) {
+			await core.Query.raw(`UPDATE selfbot2_data.Tweet_Notify SET ${fields.join(", ")} WHERE Channel = ${channelId} AND User_Alias = ${me} AND Account = ${escape(cleanHandle(String(req.params.account ?? "")))}`);
+		}
+		res.json(await tweetNotifyRows(me));
+	}));
+
+	router.delete("/api/titlenotify/:streamer/:channel", requireSession, route(async (req, res) => {
+		const me = await issuer(req);
+		const channelId = urlChannelId(req);
+		if (channelId !== null) {
+			await core.Query.raw(`DELETE FROM selfbot2_data.Title_Notify WHERE Channel = ${channelId} AND User_Alias = ${me} AND Streamer_Login = ${escape(String(req.params.streamer ?? "").toLowerCase())}`);
+		}
+		res.json(await titleNotifyRows(me));
+	}));
+	router.delete("/api/tweetnotify/:account/:channel", requireSession, route(async (req, res) => {
+		const me = await issuer(req);
+		const channelId = urlChannelId(req);
+		if (channelId !== null) {
+			await core.Query.raw(`DELETE FROM selfbot2_data.Tweet_Notify WHERE Channel = ${channelId} AND User_Alias = ${me} AND Account = ${escape(cleanHandle(String(req.params.account ?? "")))}`);
+		}
+		res.json(await tweetNotifyRows(me));
+	}));
+
+	/* ---------- raid notify ---------- */
+	// ninou2, 14.11.2026: "Raid notification on/off, off by default at the BOT commands, then ... a new title in the notification
+	// section named Raid Notify", danach eine Tabelle mit mehreren Benachrichtigungen (Schalter, Zeit, Text Standard/eigen, Anzahl).
+	// Sind alle aus oder entfernt, schaltet sich Raid Notify selbst aus (der Punkt verschwindet wieder).
+	const raidNotifyState = async (channel: Channel) => {
+		const config = await raidNotify.getConfig(channel);
+		const rows = await core.Query.raw(`SELECT User_Alias FROM selfbot2_data.Raid_Subscriber WHERE Channel = ${channel.ID}`) as { User_Alias: number; }[];
+		const subscribers: string[] = [];
+		for (const row of rows) {
+			const user = await sb.User.get(row.User_Alias);
+			if (user) {
+				subscribers.push(user.Name);
+			}
+		}
+		return {
+			enabled: config.enabled,
+			items: config.items.map(i => ({ ...i, custom: i.text !== null, text: i.text ?? defaultText(i.seconds), uses: config.uses[String(i.seconds)] ?? 0 })),
+			minSeconds: MIN_LEAD_S,
+			maxSeconds: MAX_LEAD_S,
+			maxItems: MAX_ITEMS,
+			subscribers: subscribers.sort((a, b) => a.localeCompare(b))
+		};
+	};
+
+	const raidRoute = (change: (channel: Channel, req: Req) => Promise<string | null>) => route(async (req, res) => {
+		const channel = sessionChannel(req, res);
+		if (!channel) {
+			return;
+		}
+		const error = await change(channel, req);
+		if (error) {
+			res.status(400).json({ error });
+			return;
+		}
+		res.json(await raidNotifyState(channel));
+	});
+
+	router.get("/api/raidnotify", requireSession, raidRoute(async () => null));
+	router.post("/api/raidnotify/items", requireSession, raidRoute(async (channel) => {
+		let tooMany = false;
+		await raidNotify.updateItems(channel, (items) => {
+			if (items.length >= MAX_ITEMS) {
+				tooMany = true;
+				return items;
+			}
+			return [...items, newItem(Math.max(0, ...items.map(i => i.id)) + 1)];
+		});
+		return (tooMany) ? `At most ${MAX_ITEMS} raid notifications.` : null;
+	}));
+	router.put("/api/raidnotify/items/:id", requireSession, raidRoute(async (channel, req) => {
+		const id = Number(req.params.id);
+		const { on, seconds, text, times } = (req.body ?? {}) as { on?: unknown; seconds?: unknown; text?: unknown; times?: unknown; };
+		await raidNotify.updateItems(channel, items => items.map((item) => {
+			if (item.id !== id) {
+				return item;
+			}
+			const next = { ...item };
+			if (typeof on === "boolean") {
+				next.on = on;
+			}
+			if (seconds !== undefined) {
+				next.seconds = clampLead(seconds);
+			}
+			if (text !== undefined) {
+				// null / leer = Standardtext
+				next.text = cleanItemText(text);
+			}
+			if (times !== undefined) {
+				next.times = cleanTimes(times);
+			}
+			return next;
+		}));
+		return null;
+	}));
+	router.delete("/api/raidnotify/items/:id", requireSession, raidRoute(async (channel, req) => {
+		const id = Number(req.params.id);
+		await raidNotify.updateItems(channel, items => items.filter(i => i.id !== id));
+		return null;
+	}));
+	router.post("/api/raidnotify/test", requireSession, route(async (req, res) => {
+		const channel = sessionChannel(req, res);
+		if (!channel) {
+			return;
+		}
+		const result = await raidNotify.sendTest(channel, req.sess?.username ?? channel.Name);
+		if ("error" in result) {
+			res.status(400).json({ error: result.error });
+			return;
+		}
+		res.json(result);
+	}));
+
+	/* ---------- spam domains (Admin) ---------- */
+	// Gelernte Spam-Domains (alexmoderat, 10.11.2026), im Dashboard unter Admin -> Spam Domains, dort entfernbar
+	const spamDomainRows = async () => (await spamDomains.list()).map(i => ({
+		domain: i.Domain,
+		learnedBy: i.Learned_By,
+		channel: i.Source_Channel,
+		user: i.Source_User,
+		message: i.Source_Message,
+		created: i.Created,
+		hits: i.Hits ?? 0,
+		lastHit: i.Last_Hit
+	}));
+	router.get("/api/admin/spam-domains", requireSession, requireAdmin, route(async (_req, res) => {
+		res.json(await spamDomainRows());
+	}));
+	router.delete("/api/admin/spam-domains/:domain", requireSession, requireAdmin, route(async (req, res) => {
+		await spamDomains.remove(req.params.domain ?? "");
+		res.json(await spamDomainRows());
 	}));
 
 	/* ---------- notify / banwatch ---------- */
@@ -695,7 +919,7 @@ export const createDashboardRouter = () => {
 			res.status(400).json({ error: "streamer required" });
 			return;
 		}
-		if (!await addNotify(channel, streamer, str(req.body.message).trim())) {
+		if (!await addNotify(channel, streamer, (req.body.message === undefined) ? undefined : str(req.body.message).trim(), req.body.times)) {
 			res.status(404).json({ error: "streamer not found" });
 			return;
 		}
@@ -725,7 +949,7 @@ export const createDashboardRouter = () => {
 			res.status(400).json({ error: "streamer required" });
 			return;
 		}
-		if (!await addNotify(channel, streamer, str(req.body.message).trim())) {
+		if (!await addNotify(channel, streamer, (req.body.message === undefined) ? undefined : str(req.body.message).trim(), req.body.times)) {
 			res.status(404).json({ error: "streamer not found" });
 			return;
 		}
@@ -871,8 +1095,11 @@ export const createDashboardRouter = () => {
 			commands: (await customCommands.list(channel)).length,
 			notify: (await notifyRows(channel)).length,
 			// ninou2, 28.10.2026: Zahl am Title-Notify-Tab stand bis zum Anklicken auf 0
-			titlenotify: (await titleNotifyRows(channel)).length,
-			banwatch: (await banwatchRows(channel)).length
+			titlenotify: (await titleNotifyRows(await issuer(req))).length,
+			tweetnotify: (await tweetNotifyRows(await issuer(req))).length,
+			banwatch: (await banwatchRows(channel)).length,
+			raidNotify: (await raidNotify.getConfig(channel)).enabled,
+			raidNotifyActive: await raidActiveCount(channel)
 		});
 	}));
 

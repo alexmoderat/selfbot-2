@@ -1,5 +1,7 @@
 import { listOrLink } from "../../utils/list-reply.ts";
+import { baseUrl } from "../../utils/user-tokens.ts";
 import { declare } from "../../classes/command.ts";
+import { MAX_MESSAGE, MAX_TIMES, cleanMessage, cleanTimes, homeChannel } from "../../utils/tweet-notify.ts";
 
 /**
  * Alarm auf Titelwechsel eines Streamers, aus sb-v2 - Vorwarnung, die meisten setzen den Titel kurz vor dem
@@ -12,7 +14,7 @@ export default declare({
 	Aliases: ["tc", "tn", "titlealarm"],
 	Cooldown: 3000,
 	Description: "Alerts you when a streamer changes their title — and pings you.",
-	Usage: "titlenotify <streamer> | remove <streamer> | list | optout | optin",
+	Usage: `titlenotify <streamer> [x1-x${MAX_TIMES}] [message] | remove <streamer> | list | optout | optin`,
 	Flags: ["no-prefix"],
 	Params: [],
 	Whitelist_Response: null,
@@ -101,13 +103,33 @@ export default declare({
 			return { reply: `@${display}, ${first} opted out of title alerts.` };
 		}
 
+		// Alles nach dem Streamer ist der eigene Zusatztext (ninou2, 13.11.2026), erneutes Eintragen aendert ihn
+		const rest = args.slice(1);
+		const timesToken = /^x([1-5])$/i.exec(rest[0] ?? "");
+		const times = (timesToken) ? cleanTimes(timesToken[1]) : 1;
+		if (timesToken) {
+			rest.shift();
+		}
+		const rawMessage = rest.join(" ").trim();
+		if (rawMessage.length > MAX_MESSAGE) {
+			return { reply: `@${display}, the message is too long (max ${MAX_MESSAGE} characters).` };
+		}
+		const message = cleanMessage(rawMessage);
+
+		// Gepostet wird im eigenen Channel der Person, nicht im Chat, in dem der Befehl steht (ninou2, 14.11.2026)
+		const home = homeChannel(user);
+		if (!home) {
+			return { reply: `@${display}, title alerts are posted in your own channel, but I'm not in #${user.Name}. Add me at ${baseUrl()}/dashboard first.` };
+		}
+
 		sb.modules.notifications.watchTitle(streamer.id);
 		await core.Query.raw(`
-			INSERT IGNORE INTO selfbot2_data.Title_Notify (Channel, Streamer_ID, Streamer_Login, User_Alias)
-			VALUES (${channel.ID}, ${sb.modules.notifications.escape(streamer.id)}, ${sb.modules.notifications.escape(streamer.login)}, ${user.ID})
+			INSERT INTO selfbot2_data.Title_Notify (Channel, Streamer_ID, Streamer_Login, User_Alias, Message, Times)
+			VALUES (${home.ID}, ${sb.modules.notifications.escape(streamer.id)}, ${sb.modules.notifications.escape(streamer.login)}, ${user.ID}, ${(message) ? sb.modules.notifications.escape(message) : "NULL"}, ${times})
+			ON DUPLICATE KEY UPDATE Message = VALUES(Message), Times = VALUES(Times)
 		`);
-		console.log(`[titlenotify] ${user.Name} -> ${streamer.login} in #${channel.Name}`);
-		return { reply: `@${display}, ✅ Title alert for ${first} set. You'll be pinged when they change their title — usually shortly before going live.` };
+		console.log(`[titlenotify] ${user.Name} -> ${streamer.login} (gepostet in #${home.Name}, eingegeben in #${channel.Name})`);
+		return { reply: `@${display}, ✅ Title alert for ${first} set${(home.ID === channel.ID) ? "" : ` (posted in #${home.Name})`}${(times > 1) ? ` (posted ${times}x)` : ""}${(message) ? ` with your message "${message}"` : ""}. You'll be pinged when they change their title — usually shortly before going live.` };
 	},
 	Dynamic_Description: null
 });

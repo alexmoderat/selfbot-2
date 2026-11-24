@@ -2,6 +2,8 @@ import type { SupiDate } from "supi-core";
 import type { Channel } from "../classes/channel.ts";
 import { fetchTwitchUser } from "../platforms/twitch-utils.ts";
 import { pubsub } from "./pubsub.ts";
+import { cleanTimes } from "../utils/tweet-notify.ts";
+import { fmtLengthShort } from "../utils/streamer-streak.ts";
 
 /**
  * Benachrichtigungen, aus sb-v2s singletons/notifications.ts:
@@ -20,7 +22,7 @@ const TITLE_RETRY_MS = 2000;
 const lastOnline = new Map<string, number>();
 const lastOffline = new Map<string, number>();
 
-type LiveEntry = { Channel: number; Streamer_Login: string; Message: string | null; };
+type LiveEntry = { Channel: number; Streamer_Login: string; Message: string | null; Times: number; };
 
 export const escape = (value: string) => `'${core.Query.escapeString(value)}'`;
 
@@ -109,19 +111,21 @@ export const formatStreamingPart = (info: { title: string; gameName: string | nu
 export const formatOfflineText = (login: string, gamesPart: string | null, lastGame: string | null, durationMs: number | null) => {
 	const durationPart = (durationMs !== null) ? ` ⏱️They streamed for ${formatNotifyDuration(durationMs)} ⏱️` : "";
 	return (gamesPart)
-		? `${login} is now offline! games played: ${gamesPart}.${durationPart}`
-		: `${login} is now offline!${(lastGame) ? ` Last game played: [${lastGame}].` : ""}${durationPart}`;
+		? `@${login} is now offline! games played: ${gamesPart}.${durationPart}`
+		: `@${login} is now offline!${(lastGame) ? ` Last game played: [${lastGame}].` : ""}${durationPart}`;
 };
 
-// Leerzeichen in den Anfuehrungszeichen, damit Emotes am Titelrand erkannt werden; Streamer mit @
-export const formatTitleChange = (users: readonly string[], login: string, title: string, game: string | null | undefined) => (
-	`${users.map(i => `@${i}`).join(" ")} — @${login} changed their title: " ${title.trim()} "${(game) ? ` (Category: ${game})` : ""}`
+// Leerzeichen in den Anfuehrungszeichen, damit Emotes am Titelrand erkannt werden; Streamer mit @.
+// Live: wie lange schon (ninou2, 10.11.2026), "[at ⏱1h 20min]"; offline bleibt die Klammer weg.
+// custom: eigener Zusatztext des Abonnenten (ninou2, 13.11.2026)
+export const formatTitleChange = (users: readonly string[], login: string, title: string, game: string | null | undefined, liveMs: number | null = null, custom = "") => (
+	`${users.map(i => `@${i}`).join(" ")} — @${login} changed their title: " ${title.trim()} "${(game) ? ` (Category: ${game})` : ""}${(liveMs !== null) ? ` [at ⏱${fmtLengthShort(liveMs)}]` : ""}${(custom) ? ` ${custom}` : ""}`
 );
 
 /* ---------- live ---------- */
 
 const getEntries = async (streamerId: string) => await core.Query.getRecordset<LiveEntry[]>(rs => rs
-	.select("Channel", "Streamer_Login", "Message")
+	.select("Channel", "Streamer_Login", "Message", "Times")
 	.from("selfbot2_data", "Notify_Live")
 	.where("Streamer_ID = %s", streamerId)
 );
@@ -178,7 +182,10 @@ export const announceStreamState = async (streamerId: string, isOnline: boolean)
 		await core.Query.raw(`DELETE FROM selfbot2_data.Notify_Game_Change WHERE Streamer_ID = ${escape(streamerId)}`);
 
 		for (const entry of entries) {
-			await sendTo(entry.Channel, `@${login} is now live!${(entry.Message) ? ` ${entry.Message}` : ""}`);
+			// Anzahl 1-5 (ninou2, 13.11.2026)
+			for (let i = 0; i < cleanTimes(entry.Times); i++) {
+				await sendTo(entry.Channel, `@${login} is now live!${(entry.Message) ? ` ${entry.Message}` : ""}`);
+			}
 		}
 		console.log(`[notifications] ${login} live -> ${entries.length} Channel(s)`);
 
@@ -238,9 +245,17 @@ export const recordGameChange = async (streamerId: string, game: string | null) 
 
 /* ---------- title ---------- */
 
+/** Seit wann live (ms), offline/unbekannt null */
+const fetchLiveSince = async (streamerId: string) => {
+	const response = await core.Got.get("Helix")<{ data: { started_at?: string; }[]; }>({ url: "streams", searchParams: { user_id: streamerId } }).catch(() => null);
+	const startedAt = (response?.ok) ? response.body.data[0]?.started_at : undefined;
+	const startedMs = (startedAt) ? Date.parse(startedAt) : Number.NaN;
+	return (Number.isNaN(startedMs)) ? null : Math.max(0, Date.now() - startedMs);
+};
+
 export const announceTitleChange = async (streamerId: string, title: string, game: string | null | undefined) => {
-	const rows = await core.Query.getRecordset<{ Channel: number; Streamer_Login: string; User_Alias: number; }[]>(rs => rs
-		.select("Channel", "Streamer_Login", "User_Alias")
+	const rows = await core.Query.getRecordset<{ Channel: number; Streamer_Login: string; User_Alias: number; Message: string | null; Times: number; }[]>(rs => rs
+		.select("Channel", "Streamer_Login", "User_Alias", "Message", "Times")
 		.from("selfbot2_data", "Title_Notify")
 		.where("Streamer_ID = %s", streamerId)
 	);
@@ -248,18 +263,27 @@ export const announceTitleChange = async (streamerId: string, title: string, gam
 		return;
 	}
 
-	const perChannel = new Map<number, string[]>();
+	const liveMs = await fetchLiveSince(streamerId);
+	// Je Channel und Zusatztext eine Meldung; gleicher Text = zusammen angepingt
+	const groups = new Map<string, { channel: number; message: string; times: number; users: string[]; }>();
 	for (const row of rows) {
 		const user = await sb.User.get(row.User_Alias);
 		if (user) {
-			perChannel.set(row.Channel, [...(perChannel.get(row.Channel) ?? []), user.Name]);
+			const message = row.Message ?? "";
+			const times = cleanTimes(row.Times);
+			const key = `${row.Channel}\u0000${message}\u0000${times}`;
+			const group = groups.get(key) ?? { channel: row.Channel, message, times, users: [] };
+			group.users.push(user.Name);
+			groups.set(key, group);
 		}
 	}
 
-	for (const [channelId, users] of perChannel) {
-		await sendTo(channelId, formatTitleChange(users, rows[0].Streamer_Login, title, game));
+	for (const { channel, message, times, users } of groups.values()) {
+		for (let i = 0; i < times; i++) {
+			await sendTo(channel, formatTitleChange(users, rows[0].Streamer_Login, title, game, liveMs, message));
+		}
 	}
-	console.log(`[notifications] Titelwechsel ${rows[0].Streamer_Login} -> ${rows.length} Abonnent(en) in ${perChannel.size} Channel(s)`);
+	console.log(`[notifications] Titelwechsel ${rows[0].Streamer_Login} -> ${rows.length} Abonnent(en), ${groups.size} Meldung(en)`);
 };
 
 /* ---------- ban ---------- */

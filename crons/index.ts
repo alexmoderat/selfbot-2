@@ -14,7 +14,6 @@ import JustlogSyncCron from "./justlog-sync/index.ts";
 import LiveRecordCron from "./live-record/index.ts";
 import ModLeaderboardCron from "./mod-leaderboard/index.ts";
 import NotifyResyncCron from "./notify-resync/index.ts";
-import SightingCleanupCron from "./sighting-cleanup/index.ts";
 import SmartboxWatchCron from "./smartbox-watch/index.ts";
 import StreamerStreakCron from "./streamer-streak/index.ts";
 import TimersCron from "./timers/index.ts";
@@ -36,7 +35,6 @@ export const cronDefinitions: CronDefinition[] = [
 	LiveRecordCron,
 	ModLeaderboardCron,
 	NotifyResyncCron,
-	SightingCleanupCron,
 	SmartboxWatchCron,
 	StreamerStreakCron,
 	TimersCron,

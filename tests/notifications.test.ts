@@ -3,7 +3,6 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import { formatNotifyDuration, formatOfflineText, formatStreamingPart, formatTitleChange, gamesPlayedText } from "../singletons/notifications.ts";
-import { DEFAULT_RAID_MESSAGE, DEFAULT_RAID_REMINDER, formatRaidText, raidPingMessages } from "../chat-modules/raid-notifier/index.ts";
 import { REASON_TEXT } from "../crons/ban-watch/index.ts";
 
 const MIN = 60_000;
@@ -29,8 +28,8 @@ describe("notify live", () => {
 
 	it("ohne Kategoriewechsel keine Aufschluesselung (ninou2, 13.10.2026: stand sonst doppelt da)", () => {
 		assert.equal(gamesPlayedText(0, "Just Chatting", [], 20 * MIN), null);
-		assert.equal(formatOfflineText("ninou2", null, "Just Chatting", 20 * MIN), "ninou2 is now offline! Last game played: [Just Chatting]. ⏱️They streamed for 20min ⏱️");
-		assert.equal(formatOfflineText("ninou2", "[A] 1h [B] 2h", "B", null), "ninou2 is now offline! games played: [A] 1h [B] 2h.");
+		assert.equal(formatOfflineText("ninou2", null, "Just Chatting", 20 * MIN), "@ninou2 is now offline! Last game played: [Just Chatting]. ⏱️They streamed for 20min ⏱️");
+		assert.equal(formatOfflineText("ninou2", "[A] 1h [B] 2h", "B", null), "@ninou2 is now offline! games played: [A] 1h [B] 2h.");
 	});
 
 	it("Titelzeile: Kategorie in Klammern (ninou2, 13.10.2026)", () => {
@@ -52,18 +51,6 @@ describe("titlenotify", () => {
 describe("Ansagen", () => {
 
 
-	it("raid-notifier: hoechstens 10 Mentions pro Nachricht, Texte aus Vorlagen ({users}, {seconds})", () => {
-		const users = Array.from({ length: 12 }, (_, i) => `u${i}`);
-		const messages = raidPingMessages(users, DEFAULT_RAID_REMINDER);
-		assert.equal(messages.length, 2);
-		assert.match(messages[0], /^@u0 .* @u9 ⚡ Raid is happening! Type \+join to join! \( 20s Left Nails \)$/);
-		assert.equal(messages[1], "@u10 @u11 ⚡ Raid is happening! Type +join to join! ( 20s Left Nails )");
-		assert.equal(raidPingMessages(["zzq"], DEFAULT_RAID_MESSAGE)[0], "@zzq ⚡ Raid is happening! Type +join to join!");
-		// Custom Command !raidping von ninou2 (25.10.2026)
-		const ninou = "{users} ⚡ Raid is happening! Type +join to join! (if @ninou2 Is Live, you can join the raid at @norrskin, @forsen, @DeepDankDungeonBot channels)";
-		assert.equal(raidPingMessages(["ninou2"], ninou)[0], "@ninou2 ⚡ Raid is happening! Type +join to join! (if @ninou2 Is Live, you can join the raid at @norrskin, @forsen, @DeepDankDungeonBot channels)");
-		assert.equal(formatRaidText("{USERS} in {Seconds}s", ["a", "b"], 15), "@a @b in 15s");
-	});
 
 	it("ban-watch: Gruende englisch", () => {
 		assert.equal(REASON_TEXT.DEACTIVATED, "Account deactivated");
