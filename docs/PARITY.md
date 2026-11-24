@@ -18,13 +18,17 @@ fasst zusammen, was davon im Neubau schon gleich ist, was noch fehlt und was bew
   Ban-Watch alle 5 s, `crossban`/`crossbanoptin`/`massban` entfernt (im Live-Bot bewusst entfernt, "Crossban kommt in einen eigenen Bot").
 - Custom-Command-Variablen: alle 78 vom Live-Bot genutzten Variablen sind registriert.
 
+- Daten: Chat-Log-Verlauf importiert (9,97 Mio Zeilen, `scripts/import-chat-lines.ts`), dazu Twitch-Tokens der Nutzer, Command-Aufrufe,
+  Dashboard-Sitzungen und weitere kleine Tabellen (Zeilenzahlen von Live-Datenbank und Neubau verglichen, 24.11.2026).
+- Kopie des Altstands (UI/Routen, pg_dump, MariaDB-Dumps): `/root/backups/selfbot-live-2026-11-24`.
+
 ## Offen (im Live-Bot vorhanden, im Neubau nicht)
 - **Joiner:** zufaellige kleine Live-Channels per EventSub mitlesen, dazu die getrennte Anzeige in `ping` ("Joiner-Channels").
   Braucht EventSub-Webhook/WebSocket fuer fremde Channels; im Neubau ist nur IRC + PubSub + WS fuer Follows vorgesehen.
 - **7TV-Editoren** (`rename`/`yoink`, Dashboard-Seite "Editors", `config.dont.*`): nutzt DontAddThisBots 7TV-Dienste, die der Neubau nicht hat.
 - **`ml`/`modcount`:** Editor- und Lead-Mod-Kanaele des Bot-Kontos per Twitch-GQL, ttv.tools-Fallback fuer die Rollen.
 - **`command.botPerms`** (Bot braucht Mod-/VIP-Rechte im Channel fuer bestimmte Commands).
-- **Chat-Log-Verlauf** (rund 10 Mio Zeilen) ist nicht uebernommen.
+- ~~Chat-Log-Verlauf~~ am 24.11.2026 importiert (9,97 Mio Zeilen, `scripts/import-chat-lines.ts`).
 
 ## Nicht geprueft
 `ask` (Modell, Cooldown 10 s, Zusammenfassung), `trigger-commands` (Echo-Schutz), `whoislive` nativ (TOTAL Viewers; die Custom
