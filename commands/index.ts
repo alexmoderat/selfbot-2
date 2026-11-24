@@ -6,6 +6,8 @@ import AccountageCommand from "./accountage/index.ts";
 import AddcmdCommand from "./addcmd/index.ts";
 import AdminCommand from "./admin/index.ts";
 import AfkCommand from "./afk/index.ts";
+import AskCommand from "./ask/index.ts";
+import AskcontinueCommand from "./askcontinue/index.ts";
 import AutobanCommand from "./autoban/index.ts";
 import AutostatusCommand from "./autostatus/index.ts";
 import BanCommand from "./ban/index.ts";
@@ -130,6 +132,8 @@ export const commandDefinitions: CommandDefinition[] = [
 	AddcmdCommand,
 	AdminCommand,
 	AfkCommand,
+	AskCommand,
+	AskcontinueCommand,
 	AutobanCommand,
 	AutostatusCommand,
 	BanCommand,
