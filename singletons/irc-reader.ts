@@ -14,11 +14,10 @@ import type { ChatMessageEvent, ChatNotificationEvent, TwitchBadge } from "../pl
 const TOKEN_REFRESH_INTERVAL = 30 * 60_000;
 // Twitch laesst 20 Joins je 10 s zu (verifizierte Bots 2000) und ignoriert den Rest still - die Bibliothek bremst Joins nicht selbst
 const isDefaultLimits = () => getConfig().values.irc.rateLimits === "default";
-// Selbstregelndes Join-Tempo: schnell starten (Twitch laesst anfangs mehr durch), bei Fehlern bremsen (Limit 20 Joins/10 s), bei Erfolg wieder
-// beschleunigen; verifizierte Bots (2000/10 s) brauchen kaum Abstand. Live-Log 21.11.2026: der Live-Bot kam auf 60 Joins/min.
-const JOIN_FAST = 100;
-const JOIN_SLOW = 600;
-const joinMinSpacing = () => (isDefaultLimits()) ? JOIN_FAST : 8;
+// Join-Abstand: Twitch laesst bei nicht verifizierten Konten 20 Joins/10 s zu und ignoriert den Rest still (dann Timeout nach 2 s).
+// Mit 550 ms bleibt der Bot knapp darunter und joint ohne Fehler; verifizierte Bots (2000/10 s) brauchen kaum Abstand.
+// Ein schnelleres "Antasten" (100 ms, bremsen bei Fehlern) brachte nur Timeouts (24.11.2026, zurueckgenommen).
+const joinSpacing = () => (getConfig().values.irc.rateLimits === "default") ? 550 : 8;
 
 export type IrcHandlers = {
 	message: (event: ChatMessageEvent, firstMessage: boolean) => void;
@@ -183,33 +182,26 @@ class IrcReader {
 	async #joinAll () {
 		const order = [...this.#wanted].sort((a, b) => this.#priority(a) - this.#priority(b));
 		const started = Date.now();
-		let spacing = joinMinSpacing();
-		let failed = 0;
-		const pending: Promise<void>[] = [];
+		const pending: Promise<boolean>[] = [];
 		for (const login of order) {
 			if (this.#client?.joinedChannels.has(login)) {
 				continue;
 			}
 
-			await new Promise(resolve => setTimeout(resolve, spacing));
-			pending.push(this.#tryJoin(login).then((success) => {
-				if (success) {
-					spacing = Math.max(joinMinSpacing(), spacing * 0.96);
-				}
-				else {
-					failed++;
-					spacing = Math.min(JOIN_SLOW, (spacing * 1.5) + 20);
-				}
-			}));
+			await new Promise(resolve => setTimeout(resolve, joinSpacing()));
+			pending.push(this.#tryJoin(login));
 		}
 
-		await Promise.allSettled(pending);
+		const results = await Promise.all(pending);
+		const failed = results.filter(i => !i).length;
+		const spacing = joinSpacing();
+
 		// Zweiter Durchgang fuer die, die Twitch ignoriert hat (im langsamen Takt)
 		let retried = 0;
 		for (const login of order) {
 			if (this.#client && !this.#client.joinedChannels.has(login)) {
 				retried++;
-				await new Promise(resolve => setTimeout(resolve, JOIN_SLOW));
+				await new Promise(resolve => setTimeout(resolve, joinSpacing()));
 				await this.#tryJoin(login);
 			}
 		}
