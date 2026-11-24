@@ -87,7 +87,7 @@ describe("Tweets und Meldungen", () => {
 		const merged = mergeRecent([{ title: "B", at: "2026-11-02T00:00:00Z" }], [{ title: "E", at: "2026-11-03T00:00:00Z" }], 5, [{ title: "T", at: "2026-11-01T00:00:00Z", link: "u" }]);
 		assert.deepEqual(merged.map(i => `${i.kind}:${i.title}`), ["emote:E", "badge:B", "tweet:T"]);
 		const now = Date.parse("2026-11-03T01:00:00Z");
-		assert.match(formatRecent([merged[0]], now), /^Last global Twitch emote: E \(1h0min ago\)$/);
+		assert.match(formatRecent([merged[0]], now), /^Last global Twitch emote: E \(1h 0min ago\)$/);
 		assert.match(formatRecent(merged, now), /^Last 3 global Twitch infos: E .* \| B .* \| T/);
 	});
 });
