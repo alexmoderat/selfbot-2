@@ -10,6 +10,8 @@ import AskCommand from "./ask/index.ts";
 import AskcontinueCommand from "./askcontinue/index.ts";
 import AutobanCommand from "./autoban/index.ts";
 import AutostatusCommand from "./autostatus/index.ts";
+import BadgealertsCommand from "./badgealerts/index.ts";
+import BadgeinfoCommand from "./badgeinfo/index.ts";
 import BanCommand from "./ban/index.ts";
 import BancheckCommand from "./bancheck/index.ts";
 import BanphrasesCommand from "./banphrases/index.ts";
@@ -111,6 +113,7 @@ import TimerCommand from "./timer/index.ts";
 import TitleCommand from "./title/index.ts";
 import TitlenotifyCommand from "./titlenotify/index.ts";
 import TranslateCommand from "./translate/index.ts";
+import TweetnotifyCommand from "./tweetnotify/index.ts";
 import UserCommand from "./user/index.ts";
 import UsertimezonesetCommand from "./usertimezoneset/index.ts";
 import VanishCommand from "./vanish/index.ts";
@@ -136,6 +139,8 @@ export const commandDefinitions: CommandDefinition[] = [
 	AskcontinueCommand,
 	AutobanCommand,
 	AutostatusCommand,
+	BadgealertsCommand,
+	BadgeinfoCommand,
 	BanCommand,
 	BancheckCommand,
 	BanphrasesCommand,
@@ -237,6 +242,7 @@ export const commandDefinitions: CommandDefinition[] = [
 	TitleCommand,
 	TitlenotifyCommand,
 	TranslateCommand,
+	TweetnotifyCommand,
 	UserCommand,
 	UsertimezonesetCommand,
 	VanishCommand,

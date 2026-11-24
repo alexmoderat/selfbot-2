@@ -63,7 +63,8 @@ export const channelDataSchema = {
 	// strengere Rechte-Stufe je Command: Name -> "mod" | "streamer" (ninou2, 29.10.2026, siehe utils/command-levels)
 	commandLevels: "object",
 	// !sic-Speicherplaetze: Platz -> { game, title } (ninou2, 27.10.2026)
-	streamInfoSlots: "object"
+	streamInfoSlots: "object",
+	badgeAlerts: "object"
 } as const satisfies Record<string, PropertyType>;
 
 export type UserLocation = {
@@ -145,6 +146,8 @@ export type ChannelDataPropertyMap = {
 	sevenTvStreamerOnly: boolean;
 	commandLevels: CommandLevelOverrides;
 	streamInfoSlots: Record<string, { game: string; title: string; }>;
+	/** Meldungen zu neuen globalen Twitch-Badges/Emotes (crons badge-watch und event-watch), mit eigenem Zusatztext */
+	badgeAlerts: { enabled: boolean; message?: string; };
 };
 
 export type UserDataProperty = keyof typeof userDataSchema & keyof UserDataPropertyMap;

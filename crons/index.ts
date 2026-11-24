@@ -1,10 +1,12 @@
 import type { CronDefinition } from "../classes/cron.ts";
 
 import AutostatusCron from "./autostatus/index.ts";
+import BadgeWatchCron from "./badge-watch/index.ts";
 import BanCheckCron from "./ban-check/index.ts";
 import BanWatchCron from "./ban-watch/index.ts";
 import BotPromoCron from "./bot-promo/index.ts";
 import DiskWatchCron from "./disk-watch/index.ts";
+import EventWatchCron from "./event-watch/index.ts";
 import FakeLiveWatchCron from "./fake-live-watch/index.ts";
 import JustlogSyncCron from "./justlog-sync/index.ts";
 import LiveRecordCron from "./live-record/index.ts";
@@ -14,14 +16,17 @@ import SightingCleanupCron from "./sighting-cleanup/index.ts";
 import SmartboxWatchCron from "./smartbox-watch/index.ts";
 import StreamerStreakCron from "./streamer-streak/index.ts";
 import TimersCron from "./timers/index.ts";
+import TweetNotifyCron from "./tweet-notify/index.ts";
 import WatchtimeCron from "./watchtime/index.ts";
 
 export const cronDefinitions: CronDefinition[] = [
 	AutostatusCron,
+	BadgeWatchCron,
 	BanCheckCron,
 	BanWatchCron,
 	BotPromoCron,
 	DiskWatchCron,
+	EventWatchCron,
 	FakeLiveWatchCron,
 	JustlogSyncCron,
 	LiveRecordCron,
@@ -31,5 +36,6 @@ export const cronDefinitions: CronDefinition[] = [
 	SmartboxWatchCron,
 	StreamerStreakCron,
 	TimersCron,
+	TweetNotifyCron,
 	WatchtimeCron
 ];

@@ -35,6 +35,7 @@ const DEFINITIONS = [
 	"selfbot2_data/tables/Fake_Live_Watch",
 	"selfbot2_data/tables/Watchlist",
 	"selfbot2_data/tables/Watch_Alert",
+	"selfbot2_data/tables/Tweet_Notify",
 	"selfbot2_data/tables/Suggestion",
 	"selfbot2_data/tables/Notify_Live",
 	"selfbot2_data/tables/Notify_Ban",
