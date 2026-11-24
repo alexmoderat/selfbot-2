@@ -24,7 +24,7 @@ type Row = { Channel: number; Login: string; Message: string | null; Notified: S
 
 export default defineCron({
 	name: "ban-watch",
-	expression: "*/10 * * * * *",
+	expression: "*/5 * * * * *",
 	description: "Checks the accounts watched via \"notify ban\" for Twitch bans.",
 	code: async function banWatch () {
 		const rows = await core.Query.getRecordset<Row[]>(rs => rs

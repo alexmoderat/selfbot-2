@@ -14,7 +14,7 @@ const {
  * ninou2, 07.11.2026: "i get my list max to 20"; alexmoderat: nur fuer ninou2, nicht fuer alle.
  */
 const ACTIVE_LIMIT_OVERRIDES: ReadonlyMap<number, number> = new Map([
-	[4293, 20] // ninou2
+	[4293, 30] // ninou2 (30 seit 13.11.2026: "can i get a 30 limit please")
 ]);
 export const activeLimitFor = (userID: number, fallback: number) => Math.max(fallback, ACTIVE_LIMIT_OVERRIDES.get(userID) ?? 0);
 

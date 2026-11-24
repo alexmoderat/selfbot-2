@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 
 import { commandDefinitions } from "../commands/index.ts";
 import { chatModuleDefinitions } from "../chat-modules/index.ts";
-import { toRawUrl } from "../commands/massban/index.ts";
 
 describe("Registrierung", () => {
 	it("Command-Namen und Aliase sind eindeutig", () => {
@@ -31,10 +30,3 @@ describe("Registrierung", () => {
 	});
 });
 
-describe("massban toRawUrl", () => {
-	it("biegt Haste-Links auf die Rohfassung um", () => {
-		assert.equal(toRawUrl("https://haste.zneix.eu/abc"), "https://haste.zneix.eu/raw/abc");
-		assert.equal(toRawUrl("https://clipzy.org/haste/abc"), "https://clipzy.org/haste/raw/abc");
-		assert.equal(toRawUrl("https://pastebin.com/abc"), "https://pastebin.com/abc");
-	});
-});

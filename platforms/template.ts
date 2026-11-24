@@ -103,7 +103,14 @@ export abstract class Platform<T extends PlatformConfig = PlatformConfig> {
 			return (result.reason !== "no-command");
 		}
 
-		const reply = Platform.trimMessage(result.reply, this.Message_Limit);
+		// Ausloesender Befehl am Ende, nur fuer ninou2 (utils/trigger-suffix.ts)
+		const { withTrigger } = await import("../utils/trigger-suffix.ts");
+		const reply = withTrigger(Platform.trimMessage(result.reply, this.Message_Limit), {
+			invocation: parsed.invocation,
+			usedPrefix: parsed.usedPrefix,
+			userId: request.user.ID,
+			commandName: builtIn?.Name ?? null
+		}, this.Message_Limit);
 		if (request.channel) {
 			// Wie sb-v2: normal senden, als Reply nur wenn der Command es verlangt
 			const replyTo = (result.replyTo) ? request.replyTo ?? null : null;

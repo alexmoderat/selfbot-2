@@ -32,8 +32,6 @@ import ColorcycleCommand from "./colorcycle/index.ts";
 import CountlineCommand from "./countline/index.ts";
 import CountlinechannelCommand from "./countlinechannel/index.ts";
 import CountlinetotalCommand from "./countlinetotal/index.ts";
-import CrossbanCommand from "./crossban/index.ts";
-import CrossbanoptinCommand from "./crossbanoptin/index.ts";
 import CustomcmdCommand from "./customcmd/index.ts";
 import DaysstreamedCommand from "./daysstreamed/index.ts";
 import DebugCommand from "./debug/index.ts";
@@ -65,7 +63,6 @@ import LastliveCommand from "./lastlive/index.ts";
 import LastseenCommand from "./lastseen/index.ts";
 import LeaderboardCommand from "./leaderboard/index.ts";
 import LogchannelCommand from "./logchannel/index.ts";
-import MassbanCommand from "./massban/index.ts";
 import MasspingCommand from "./massping/index.ts";
 import MathCommand from "./math/index.ts";
 import McCommand from "./mc/index.ts";
@@ -161,8 +158,6 @@ export const commandDefinitions: CommandDefinition[] = [
 	CountlineCommand,
 	CountlinechannelCommand,
 	CountlinetotalCommand,
-	CrossbanCommand,
-	CrossbanoptinCommand,
 	CustomcmdCommand,
 	DaysstreamedCommand,
 	DebugCommand,
@@ -194,7 +189,6 @@ export const commandDefinitions: CommandDefinition[] = [
 	LastseenCommand,
 	LeaderboardCommand,
 	LogchannelCommand,
-	MassbanCommand,
 	MasspingCommand,
 	MathCommand,
 	McCommand,

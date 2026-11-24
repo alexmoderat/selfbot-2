@@ -26,8 +26,8 @@ sein (Ports belegt = der Test-Bot laeuft noch, vorher stoppen). Probelauf des Im
 steht nur in `selfbot2_*` und geht an den alten Bot **nicht** zurueck. Ein Rueckweg nach laengerem Betrieb verliert diese Daten.
 
 ## Was beim Umstieg wegfaellt oder anders ist
-- **Website, Dashboard, Login und Status-API des alten Bots (Ports 11100-11102, nginx):** gibt es im Neubau nicht. `{bot_url}` und
-  `%botwebsite` zeigen auf eine Seite, die dann nichts mehr liefert. Das Dashboard wird spaeter neu gebaut.
+- **Website, Dashboard, Login und Status-API:** laufen im Neubau auf `WEB_PORT` (11102, wie beim alten Bot) und `WEB_COMPAT_PORT` (3000, fuer den
+  24/7-Stream); der alte Bot darf diese Ports nicht mehr belegen. Stand der Funktionen: `docs/PARITY.md`.
 - **Senden und Lesen nur ueber IRC**, kein Helix-Senden mehr (kein Bot-Badge ueber die App). Rechte: Der Account braucht Chat-Rechte per IRC
   (`chat:read`, `chat:edit`) und Mod-Rechte fuer Bans, Follows und Mod-Topics.
 - **Mod-Topics** (Mod-Aktionen, AutoMod, Low-Trust) brauchen das Web-Token (`TWITCH_WEB_TOKEN`, auth-token-Cookie). Laeuft es ab oder wird

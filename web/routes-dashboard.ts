@@ -198,7 +198,9 @@ const commandRows = async (channel: Channel) => {
 		cooldown: i.Cooldown,
 		mod_only: Boolean(i.Mod_Only),
 		reply: Boolean(i.Reply),
-		uses: uses.get(`custom:${channel.ID}:${i.Name.replace(/^!/, "")}`) ?? 0
+		uses: uses.get(`custom:${channel.ID}:${i.Name.replace(/^!/, "")}`) ?? 0,
+		created: i.Created ?? null,
+		modified: i.Modified ?? null
 	}));
 };
 
@@ -417,7 +419,20 @@ export const createDashboardRouter = () => {
 			}
 			const existing = await customCommands.get(channel, req.params.name ?? "");
 			if (existing) {
-				await customCommands.edit(existing, str(req.body.response) || existing.Response, commandOptions(req.body));
+				// Umbenennen (ninou2, 14.11.2026: "clicking edit should let u edit the command name too"): nur freie, gueltige Namen
+				let newName: string | null = null;
+				if (req.body.newName !== undefined && req.body.newName !== null) {
+					newName = `!${str(req.body.newName).toLowerCase().replace(/^!+/, "")}`;
+					if (!/^![a-z0-9_-]{1,30}$/.test(newName)) {
+						res.status(400).json({ error: "invalid name" });
+						return;
+					}
+					if (newName !== existing.Name.toLowerCase() && await customCommands.get(channel, newName)) {
+						res.status(409).json({ error: `!${newName.slice(1)} already exists` });
+						return;
+					}
+				}
+				await customCommands.edit(existing, str(req.body.response) || existing.Response, commandOptions(req.body), newName);
 			}
 			res.json(await commandRows(channel));
 		}));

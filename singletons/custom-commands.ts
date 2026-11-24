@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { SupiDate } from "supi-core";
 import { Command } from "../classes/command.ts";
 import type { Channel } from "../classes/channel.ts";
 import { resolveVariables } from "../utils/variables.ts";
@@ -18,15 +19,20 @@ export type CustomCommandRow = {
 	Reply: boolean;
 	Online_Only: boolean;
 	Offline_Only: boolean;
+	Created: SupiDate | null;
+	Modified: SupiDate | null;
 };
 export type CustomCommandOptions = Partial<Pick<CustomCommandRow, "Cooldown" | "Mod_Only" | "Reply" | "Online_Only" | "Offline_Only">>;
 
 const CACHE_TTL = 60_000;
+// Lange Antworten (z. B. {live_list}) auf mehrere Nachrichten statt eine abgeschnittene (ninou2, 22.11.2026)
+const MESSAGE_LIMIT = 480;
+const MESSAGE_GAP_MS = 1_200;
 const TEMPLATE_ONLY = new Set(["!raidping", "!raidreminder"]);
 const cache = new Map<number, { rows: Map<string, CustomCommandRow>; at: number; }>();
 
 export const list = async (channel: Channel) => await core.Query.getRecordset<CustomCommandRow[]>(rs => rs
-	.select("ID", "UUID", "Channel", "Name", "Response", "Cooldown", "Mod_Only", "Reply", "Online_Only", "Offline_Only")
+	.select("ID", "UUID", "Channel", "Name", "Response", "Cooldown", "Mod_Only", "Reply", "Online_Only", "Offline_Only", "Created", "Modified")
 	.from("selfbot2_data", "Custom_Command")
 	.where("Channel = %n", channel.ID)
 	.orderBy("Name ASC")
@@ -60,6 +66,40 @@ export const get = async (channel: Channel, name: string) => (await getChannelCo
 export const formatResponse = (response: string, userName: string, channelName: string) => response
 	.replaceAll(/\{user\}/gi, `@${userName}`)
 	.replaceAll(/\{channel\}/gi, channelName);
+
+/**
+ * Lange Liste auf mehrere Chat-Nachrichten verteilen: erste mit head, Eintraege mit sep getrennt, keine Nachricht laenger
+ * als limit, kein Eintrag wird zerschnitten
+ */
+export const chunkMessages = (head: string, items: readonly string[], sep: string, limit: number) => {
+	const messages: string[] = [];
+	let current = head;
+	let empty = true;
+	for (const item of items) {
+		const next = (empty) ? `${current}${item}` : `${current}${sep}${item}`;
+		if (next.length > limit && !empty) {
+			messages.push(current);
+			current = item;
+		}
+		else {
+			current = next;
+		}
+		empty = false;
+	}
+
+	messages.push(current);
+	return messages;
+};
+
+/** Antwort in Nachrichten bis MESSAGE_LIMIT teilen, an " // " (falls vorhanden) sonst an Leerzeichen; nichts wird zerschnitten */
+export const splitMessages = (text: string, limit = MESSAGE_LIMIT) => {
+	if (text.length <= limit) {
+		return [text];
+	}
+
+	const sep = (text.includes(" // ")) ? " // " : " ";
+	return chunkMessages("", text.split(sep), sep, limit);
+};
 
 /** Command-Objekt fuer einen Aufruf ("discord" oder "!discord"), sonst null */
 export const resolve = async (channel: Channel, invocation: string): Promise<Command | null> => {
@@ -96,7 +136,19 @@ export const resolve = async (channel: Channel, invocation: string): Promise<Com
 				twitchId: channel.Specific_ID,
 				sender: { name: context.user.Name }
 			});
-			return { reply: (row.Reply) ? `@${context.user.Name}, ${response}` : response };
+			const messages = splitMessages((row.Reply) ? `@${context.user.Name}, ${response}` : response);
+			if (messages.length === 1) {
+				return { reply: messages[0] };
+			}
+
+			for (const [i, text] of messages.entries()) {
+				if (i > 0) {
+					await new Promise(resolve => setTimeout(resolve, MESSAGE_GAP_MS));
+				}
+				await channel.send(text);
+			}
+
+			return { success: true, reply: null };
 		},
 		Dynamic_Description: null
 	});
@@ -111,10 +163,11 @@ export const add = async (channel: Channel, name: string, response: string, opti
 	return uuid;
 };
 
-export const edit = async (existing: CustomCommandRow, response: string, options: CustomCommandOptions) => {
+/** Antwort und Optionen aendern; mit newName (mit "!") wird der Command umbenannt (ninou2, 14.11.2026) */
+export const edit = async (existing: CustomCommandRow, response: string, options: CustomCommandOptions, newName: string | null = null) => {
 	const row = await core.Query.getRow("selfbot2_data", "Custom_Command");
 	await row.load(existing.ID);
-	row.setValues({ Response: response, ...options });
+	row.setValues({ Response: response, Modified: new SupiDate(), ...((newName) ? { Name: newName.toLowerCase() } : {}), ...options });
 	await row.save({ skipLoad: true });
 	cache.delete(existing.Channel);
 };

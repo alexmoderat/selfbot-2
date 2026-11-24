@@ -14,8 +14,9 @@ type StreamInfos = { game: string; title: string; };
  * "!csi save 1" ohne Infos speichert die gerade aktiven (sie will nichts tippen). Mit Infos muss der Platz in
  * Anfuehrungszeichen stehen - sonst waere "part 07" am Titelende nicht von einem Platz zu unterscheiden.
  */
-export const formatStreamInfosChange = (game: string, title: string) => `the current stream infos are : /setgame ${game} /settitle ${title}`;
-export const formatSavedStreamInfos = (game: string, title: string) => `stream infos are : /setgame ${game} /settitle ${title}`;
+// !csi2/!sic2/!sci2 (ninou2, 13.11.2026: "the response should be : the current stream infos are : !setgame ... !settitle ...")
+export const formatStreamInfosChange = (game: string, title: string, bang = false) => `the current stream infos are : ${(bang) ? "!" : "/"}setgame ${game} ${(bang) ? "!" : "/"}settitle ${title}`;
+export const formatSavedStreamInfos = (game: string, title: string, bang = false) => `stream infos are : ${(bang) ? "!" : "/"}setgame ${game} ${(bang) ? "!" : "/"}settitle ${title}`;
 
 const SLOT_PATTERN = /^[\p{L}\p{N}_-]{1,20}$/u;
 const QUOTED_SLOT = /\s*["“”](?<slot>[^"“”]{1,20})["“”]\s*$/;
@@ -54,10 +55,10 @@ const isManager = async (context: Context) => {
 export default declare({
 	Name: "streaminfoschange",
 	// csi/sci: so vertippt sich ninou2 dauernd ("!csi", "!sci" beim Erklaeren, 27.10.2026)
-	Aliases: ["sic", "csi", "sci"],
+	Aliases: ["sic", "csi", "sci", "sic2", "csi2", "sci2"],
 	Cooldown: 5000,
 	Description: "Posts the channel's current category and title as ready-to-copy /setgame and /settitle commands, and keeps saved slots of them.",
-	Usage: "sic | sic <slot> | sic save <slot> | sic save /setgame <game> /settitle <title> \"<slot>\" | sic delete <slot> (also csi, sci)",
+	Usage: "sic | sic <slot> | sic save <slot> | sic save /setgame <game> /settitle <title> \"<slot>\" | sic delete <slot> (also csi, sci; csi2 = same with !setgame/!settitle)",
 	Flags: [],
 	Params: [],
 	Whitelist_Response: null,
@@ -68,6 +69,7 @@ export default declare({
 		}
 
 		const display = context.displayName;
+		const bang = /2$/.test(context.invocation);
 		const slots = (await channel.getDataProperty("streamInfoSlots")) ?? {};
 		const keyword = action?.toLowerCase();
 
@@ -102,7 +104,7 @@ export default declare({
 
 			slots[parsed.slot] = infos;
 			await channel.setDataProperty("streamInfoSlots", slots);
-			return { reply: `@${display}, saved to slot ${parsed.slot}: ${formatSavedStreamInfos(infos.game, infos.title)}` };
+			return { reply: `@${display}, saved to slot ${parsed.slot}: ${formatSavedStreamInfos(infos.game, infos.title, bang)}` };
 		}
 
 		if (action) {
@@ -116,7 +118,7 @@ export default declare({
 				};
 			}
 
-			return { reply: formatSavedStreamInfos(saved.game, saved.title) };
+			return { reply: formatSavedStreamInfos(saved.game, saved.title, bang) };
 		}
 
 		const current = await fetchCurrent(channel.Specific_ID);
@@ -124,7 +126,7 @@ export default declare({
 			return { success: false, reply: "Could not fetch the current stream infos." };
 		}
 
-		return { reply: formatStreamInfosChange(current.game, current.title) };
+		return { reply: formatStreamInfosChange(current.game, current.title, bang) };
 	},
 	Dynamic_Description: null
 });

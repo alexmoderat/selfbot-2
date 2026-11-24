@@ -6,6 +6,7 @@ import { createAuthRouter } from "./routes-auth.ts";
 import { createDashboardRouter } from "./routes-dashboard.ts";
 import { createPublicRouter } from "./routes-public.ts";
 import { createV1Router } from "./routes-v1.ts";
+import { createGithubRouter } from "./routes-github.ts";
 import { createOpenApiSpec } from "./openapi.ts";
 import { cleanExpiredSessions } from "./sessions.ts";
 import { baseUrl } from "../utils/user-tokens.ts";
@@ -29,7 +30,14 @@ export const startWebServer = (port: number) => {
 
 	const app = express();
 	app.set("trust proxy", "loopback");
-	app.use(express.json());
+	// Rohtext nur fuer den GitHub-Webhook (Signaturpruefung)
+	app.use(express.json({
+		verify: (req, _res, buf) => {
+			if ((req as { url?: string; }).url?.startsWith("/github/")) {
+				(req as { rawBody?: Buffer; }).rawBody = buf;
+			}
+		}
+	}));
 	app.use(express.static(PUBLIC_DIR, {
 		etag: false,
 		lastModified: false,
@@ -43,6 +51,7 @@ export const startWebServer = (port: number) => {
 	app.use(createPublicRouter());
 	app.use(createDashboardRouter());
 	app.use(createV1Router());
+	app.use(createGithubRouter());
 
 	const server = app.listen(port, "127.0.0.1", () => {
 		console.log(`[web] lauscht auf 127.0.0.1:${port} (${baseUrl() || "ohne WEB_BASE_URL"})`);
