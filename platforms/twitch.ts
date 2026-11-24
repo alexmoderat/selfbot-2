@@ -8,6 +8,7 @@ import { ircReader } from "../singletons/irc-reader.ts";
 import { pubsub } from "../singletons/pubsub.ts";
 import { EventSubSocket } from "./eventsub-ws.ts";
 import {
+	fetchModeratedChannels,
 	isChatMessageEvent,
 	stripReplyMention,
 	toMessageData,
@@ -82,7 +83,15 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 		}
 
 		const wanted = (isMod) ? channel.Mode !== "Moderator" : channel.Mode === "Moderator";
+		if (wanted && !isMod) {
+			// Abstufen nur, wenn auch Twitch (Helix) den Bot dort nicht als Mod fuehrt - ein USERSTATE ohne Mod-Tag allein reicht nicht
+			const mods = await fetchModeratedChannels(this.selfId).catch(() => null);
+			if (!mods || mods.some(i => i.id === channel.Specific_ID)) {
+				return;
+			}
+		}
 		if (wanted) {
+			console.log(`[userstate] #${channel.Name}: mod-Tag ${isMod}, Mode ${channel.Mode}`);
 			const { setModerator } = await import("../singletons/channel-manager.ts");
 			await setModerator(channel, isMod);
 		}

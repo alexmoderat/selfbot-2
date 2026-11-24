@@ -135,8 +135,8 @@ class IrcReader {
 			}
 		});
 		client.on("USERSTATE", (msg) => {
-			this.#roles.set(msg.channelName, (msg.badges.hasModerator) ? "moderator" : (msg.badges.hasVIP) ? "vip" : "none");
-			handlers.userstate?.(msg.channelName, msg.badges.hasModerator);
+			this.#roles.set(msg.channelName, (msg.isMod) ? "moderator" : (msg.badges.hasVIP) ? "vip" : "none");
+			handlers.userstate?.(msg.channelName, msg.isMod);
 		});
 		client.on("error", (e: Error) => console.warn("[irc] Fehler", e.message));
 		client.on("ready", () => console.log(`[irc] Verbunden als ${nick}`));

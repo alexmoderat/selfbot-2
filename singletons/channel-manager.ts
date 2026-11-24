@@ -88,6 +88,43 @@ export const setModerator = async (channel: Channel, isMod: boolean) => {
 	return true;
 };
 
+// Mehr Wechsel auf einmal sind eher eine unvollstaendige Helix-Antwort als echte Mod-Wechsel
+const MAX_MODE_CHANGES = 20;
+
+/**
+ * Mode aller aktiven Channels mit Helix "moderated channels" abgleichen (auto-join, alle 2 min). Read-Channels und der
+ * eigene Channel bleiben, wie sie sind.
+ */
+export const syncModeratorModes = async () => {
+	const mods = await moderatedIds();
+	if (!mods) {
+		return null;
+	}
+
+	const changes: { channel: Channel; isMod: boolean; }[] = [];
+	for (const channel of sb.Channel.getJoinableForPlatform(getTwitch())) {
+		if (isProtected(channel) || !channel.Specific_ID || channel.Mode === "Read") {
+			continue;
+		}
+
+		const isMod = mods.has(channel.Specific_ID);
+		if (isMod !== (channel.Mode === "Moderator")) {
+			changes.push({ channel, isMod });
+		}
+	}
+
+	if (changes.length > MAX_MODE_CHANGES) {
+		console.warn(`[channels] ${changes.length} Mod-Wechsel auf einmal - uebersprungen (Helix-Antwort unvollstaendig?)`);
+		return null;
+	}
+
+	for (const { channel, isMod } of changes) {
+		await setModerator(channel, isMod);
+	}
+
+	return changes;
+};
+
 /** Manuell verlassen (part) */
 export const partChannel = async (channel: Channel) => await sb.modules.channelSuspension.suspendChannel(channel, "manual");
 
