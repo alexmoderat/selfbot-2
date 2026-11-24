@@ -114,7 +114,9 @@ class IrcReader {
 			username: nick.toLowerCase(),
 			password: `oauth:${token}`,
 			rateLimits: getConfig().values.irc.rateLimits,
-			// Verbindungsgrenze der Bibliothek (Standard) wie bei DontAddThisBot; config irc.maxChannelsPerConnection wird nicht mehr genutzt
+			// Mehrere IRC-Verbindungen statt einer grossen: fookstee/drapsnatt liegen bei etwa 24-27 Channels je Verbindung (config irc.maxChannelsPerConnection).
+			// Der Join-Begrenzer der Bibliothek (ab 6.x) gilt je Client, das Joinen bleibt damit im Takt von 20 je 10 s.
+			maxChannelCountPerConnection: getConfig().values.irc.maxChannelsPerConnection,
 			ignoreUnhandledPromiseRejections: true
 		});
 		client.use(new AlternateMessageModifier(client));
