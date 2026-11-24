@@ -2,6 +2,7 @@ import * as supiCore from "supi-core";
 
 import { getConfig } from "./config.ts";
 import initializeInternalApi from "./api/index.ts";
+import { startWebServer } from "./web/index.ts";
 import { commandDefinitions } from "./commands/index.ts";
 import { chatModuleDefinitions } from "./chat-modules/index.ts";
 import { cronDefinitions } from "./crons/index.ts";
@@ -172,6 +173,10 @@ registerBotStatusVariables({
 	live: () => (sb.Platform.get("twitch") as { liveIds?: ReadonlySet<string>; } | null)?.liveIds?.size ?? 0
 });
 await sb.ChatModule.initialize();
+// Website (Login, Dashboard, Status-/Statistikseiten, /v1-API) hinter nginx; ohne WEB_PORT bleibt sie aus
+if (process.env.WEB_PORT) {
+	startWebServer(Number(process.env.WEB_PORT));
+}
 console.timeEnd("basic bot modules");
 
 for (const platform of Platform.list) {
