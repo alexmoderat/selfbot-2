@@ -5,6 +5,7 @@ import BadgeWatchCron from "./badge-watch/index.ts";
 import BanCheckCron from "./ban-check/index.ts";
 import BanWatchCron from "./ban-watch/index.ts";
 import BotPromoCron from "./bot-promo/index.ts";
+import ChangelogWatchCron from "./changelog-watch/index.ts";
 import CommandSelftestCron from "./command-selftest/index.ts";
 import DiskWatchCron from "./disk-watch/index.ts";
 import EventWatchCron from "./event-watch/index.ts";
@@ -26,6 +27,7 @@ export const cronDefinitions: CronDefinition[] = [
 	BanCheckCron,
 	BanWatchCron,
 	BotPromoCron,
+	ChangelogWatchCron,
 	CommandSelftestCron,
 	DiskWatchCron,
 	EventWatchCron,

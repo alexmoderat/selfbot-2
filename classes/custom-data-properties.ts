@@ -65,6 +65,8 @@ export const channelDataSchema = {
 	// !sic-Speicherplaetze: Platz -> { game, title } (ninou2, 27.10.2026)
 	streamInfoSlots: "object",
 	badgeAlerts: "object",
+	// Meldungen zum Twitch-Developer-Changelog je Channel (crons/changelog-watch), mit eigenem Zusatztext
+	changelogAlerts: "object",
 	// Raid Notify (ninou2, 14.11.2026): Liste von Benachrichtigungen je Channel, siehe utils/raid-notify.ts
 	raidNotify: "object",
 	// Zweit-Prefix "!" in diesem Channel aus (ninou2, 24.11.2026): neue Channels reagieren nur auf den Bot-Prefix, damit "!setgame" & Co. nicht kollidieren
@@ -152,6 +154,7 @@ export type ChannelDataPropertyMap = {
 	streamInfoSlots: Record<string, { game: string; title: string; }>;
 	/** Meldungen zu neuen globalen Twitch-Badges/Emotes (crons badge-watch und event-watch), mit eigenem Zusatztext */
 	badgeAlerts: { enabled: boolean; message?: string; };
+	changelogAlerts: { enabled: boolean; message?: string; };
 	altPrefixDisabled: boolean;
 	raidNotify: { enabled: boolean; items: { id: number; on: boolean; seconds: number; text: string | null; times: number; }[]; uses?: Record<string, number>; };
 };

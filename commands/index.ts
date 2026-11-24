@@ -22,6 +22,7 @@ import BotcommandsCommand from "./botcommands/index.ts";
 import BotpromoCommand from "./botpromo/index.ts";
 import BotwebsiteCommand from "./botwebsite/index.ts";
 import BpstatsCommand from "./bpstats/index.ts";
+import ChangelogalertsCommand from "./changelogalerts/index.ts";
 import ChattersCommand from "./chatters/index.ts";
 import CheckhoursstreamedcategoryCommand from "./checkhoursstreamedcategory/index.ts";
 import ChecksuspendedCommand from "./checksuspended/index.ts";
@@ -147,6 +148,7 @@ export const commandDefinitions: CommandDefinition[] = [
 	BotpromoCommand,
 	BotwebsiteCommand,
 	BpstatsCommand,
+	ChangelogalertsCommand,
 	ChattersCommand,
 	CheckhoursstreamedcategoryCommand,
 	ChecksuspendedCommand,
