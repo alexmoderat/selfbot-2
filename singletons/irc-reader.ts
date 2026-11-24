@@ -44,7 +44,8 @@ export const toChatMessageEvent = (msg: PrivmsgMessage): ChatMessageEvent => {
 		badges: toBadges(msg.badges, msg.badgeInfo),
 		color: msg.colorRaw,
 		reply: (parent) ? { parent_message_id: parent } : null,
-		source_broadcaster_user_id: tag(tags, "source-room-id") || null
+		source_broadcaster_user_id: tag(tags, "source-room-id") || null,
+		emotes_raw: msg.emotesRaw
 	};
 };
 

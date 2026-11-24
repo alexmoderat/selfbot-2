@@ -12,6 +12,8 @@ export type TwitchMessageData = {
 	color: string | null;
 	replyParentMessageId: string | null;
 	messageType: string;
+	/** Roher IRC-Tag "emotes" (native Twitch-Emotes, "25:0-4/1902:6-10"); leer ohne IRC */
+	emotesRaw: string;
 	/** Allererste Nachricht des Accounts im Channel (CatQuery-Firehose, sonst eigene Ableitung) */
 	isFirstMessage: boolean;
 };
@@ -165,6 +167,8 @@ export type ChatMessageEvent = {
 	color: string;
 	reply: { parent_message_id: string; } | null;
 	source_broadcaster_user_id?: string | null;
+	/** Nur IRC: roher Tag "emotes" (native Twitch-Emotes) */
+	emotes_raw?: string;
 };
 export type ChatNotificationEvent = {
 	broadcaster_user_id: string;
@@ -205,6 +209,7 @@ export const toMessageData = (event: ChatMessageEvent): TwitchMessageData => ({
 	color: event.color || null,
 	replyParentMessageId: event.reply?.parent_message_id ?? null,
 	messageType: event.message_type,
+	emotesRaw: event.emotes_raw ?? "",
 	isFirstMessage: false
 });
 

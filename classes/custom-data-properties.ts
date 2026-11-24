@@ -33,6 +33,7 @@ export const channelDataSchema = {
 	raidProtection: "boolean",
 	raidProtectionDryRun: "boolean",
 	languageModeration: "boolean",
+	emoteWaveBan: "boolean",
 	newAccountGuard: "boolean",
 	newAccountFollowersGuard: "boolean",
 	followProtection: "boolean",
@@ -123,6 +124,7 @@ export type ChannelDataPropertyMap = {
 	raidProtection: boolean;
 	raidProtectionDryRun: boolean;
 	languageModeration: boolean;
+	emoteWaveBan: boolean;
 	newAccountGuard: boolean;
 	newAccountFollowersGuard: boolean;
 	followProtection: boolean;

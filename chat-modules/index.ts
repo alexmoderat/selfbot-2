@@ -8,6 +8,7 @@ import ChatConsoleLogModule from "./chat-console-log/index.ts";
 import DiscordMirrorModule from "./discord-mirror/index.ts";
 import DiscordScammerBotModule from "./discord-scammer-bot/index.ts";
 import DuplicateSpamModule from "./duplicate-spam/index.ts";
+import EmoteWaveBanModule from "./emote-wave-ban/index.ts";
 import EventFeedCaptureModule from "./event-feed-capture/index.ts";
 import FirstMessageBotModule from "./first-message-bot/index.ts";
 import FollowAnnounceModule from "./follow-announce/index.ts";
@@ -46,6 +47,7 @@ export const chatModuleDefinitions: ChatModuleDefinition[] = [
 	DiscordMirrorModule,
 	DiscordScammerBotModule,
 	DuplicateSpamModule,
+	EmoteWaveBanModule,
 	EventFeedCaptureModule,
 	FirstMessageBotModule,
 	FollowAnnounceModule,
