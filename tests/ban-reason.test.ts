@@ -13,7 +13,7 @@ test("formatAutoBanReason: Grund + Bot-Name", () => {
 test("formatBanphraseReason: Format der Banphrasen-Begruendung", () => {
 	assert.equal(
 		formatBanphraseReason("seller bot 1", "alexmoderat"),
-		"Blocked phrase: seller bot 1 (Automated by alexmoderat)",
+		"Triggered banphrase: seller bot 1 (Automated by alexmoderat)",
 	);
 });
 

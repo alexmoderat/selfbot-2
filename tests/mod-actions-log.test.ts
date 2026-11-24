@@ -9,11 +9,11 @@ describe("mod-actions-log: parseModAction", () => {
 	it("Timeout: Ziel, Dauer und Grund aus args (echte Nachricht aus dem Live-Test)", () => {
 		const parsed = parseModAction(payload({
 			moderation_action: "timeout", created_by: "alexmoderat", target_user_id: "1544298262",
-			args: ["testaccountalex2", "10", "Blocked phrase: test phrase (Automated by alexmoderat)"]
+			args: ["testaccountalex2", "10", "Triggered banphrase: test phrase (Automated by alexmoderat)"]
 		}));
 		assert.equal(parsed?.targetUser, "testaccountalex2");
 		assert.equal(parsed?.modName, "alexmoderat");
-		assert.deepEqual(parsed?.record, { type: "timeout", status: "TIMEOUT", reason: "Blocked phrase: test phrase (Automated by alexmoderat)", duration: 10 });
+		assert.deepEqual(parsed?.record, { type: "timeout", status: "TIMEOUT", reason: "Triggered banphrase: test phrase (Automated by alexmoderat)", duration: 10 });
 	});
 
 	it("Ban: Grund steht in args[1], keine Dauer; leerer Grund bleibt leer", () => {

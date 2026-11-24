@@ -20,11 +20,11 @@ export function formatAutoBanReason(reason: string, botUsername = "alexmoderat")
  * 01.09.2026. Bewusst getrennt von formatAutoBanReason, das weiterhin ueberall
  * sonst (network-bot-detector, low-trust, automod-queue, ...) unveraendert
  * "Automated Ban by X - Y" liefert.
- * Seit 06.11.2026 "Blocked phrase" statt "Triggered banphrase" - die meisten Treffer sind Timeouts, kein Ban
- * (alexmoderat: "banphrase passt eigentlich auch nicht ganz ne? ist ja timeout").
+ * Seit 06.11.2026 "Blocked phrase" statt "Triggered banphrase" (die meisten Treffer sind Timeouts, kein Ban); seit 24.11.2026
+ * wieder "Triggered banphrase" wie bei fookstees Bot (alexmoderat: "Wie bei fookstee also Triggered banphrase:").
  */
 export function formatBanphraseReason(reason: string, botUsername = "alexmoderat"): string {
-	return `Blocked phrase: ${reason} (Automated by ${botUsername})`;
+	return `Triggered banphrase: ${reason} (Automated by ${botUsername})`;
 }
 
 /**
