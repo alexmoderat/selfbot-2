@@ -1134,7 +1134,9 @@ export const createDashboardRouter = () => {
 		}
 		res.json({
 			banphrases: phrases.getChannelPhrases(channel.ID).length,
-			commands: (await customCommands.list(channel)).length,
+			// eigene Custom Commands und allgemeine Channel Commands getrennt (ninou2, 24.11.2026: falsche Zahl beim ersten Oeffnen)
+			commands: (await customCommands.list(channel)).filter(i => !isGeneralCommand(i.Name)).length,
+			generalCommands: (await customCommands.list(channel)).filter(i => isGeneralCommand(i.Name)).length,
 			notify: (await notifyRows(channel)).length,
 			// ninou2, 28.10.2026: Zahl am Title-Notify-Tab stand bis zum Anklicken auf 0
 			titlenotify: (await titleNotifyRows(await issuer(req))).length,
