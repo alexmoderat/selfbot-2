@@ -35,14 +35,16 @@ steht nur in `selfbot2_*` und geht an den alten Bot **nicht** zurueck. Ein Rueck
 - **IRC:** 25 Channels je Verbindung, Rate-Limits `default`. Nur ein verifizierter Bot darf `verifiedBot` setzen (`config.json`).
 - **Chat-Log-Verlauf** (rund 10 Mio Zeilen) ist nicht uebernommen: `lastline`, `firstline`, `countline`, `randomline` sehen nur Neues.
   Die Meta-Daten (`lastseen`, `firstseen`, `stalk`) sind uebernommen.
-- **Nicht uebernommene Channel-Eigenschaften:** `badgeAlerts`, `emoteWaveBan`, `raidNotify`.
+- **Channel-Eigenschaften:** `badgeAlerts`, `emoteWaveBan` sind uebernommen; `raidNotify` nicht.
+- **Dashboard:** `%badgealerts` ersetzt die Dashboard-Schalter fuer Badge-Meldungen; die Seite selbst entfaellt (s. o.).
+- **`ask`/`askcontinue`** brauchen `GEMINI_API_KEY` in der `.env` (ohne Schluessel antwortet der Command mit einem Hinweis).
+- **Zustand in Redis (DB 9)** (Badge-Verlauf, Event-Stand, Tweet-Stand, Selbsttest): beim ersten Lauf nach dem Start wird nur der Stand gesetzt,
+  es kommen keine Altmeldungen nach.
+- **Neue Crons:** `github-watch` (`GITHUB_WATCH_REPOS`, optional `GITHUB_TOKEN`) und `command-selftest` (alle 10 Minuten, Alarm per Discord).
 
 ## Commands des Live-Bots, die im Neubau noch fehlen
-accountage, admin, ask, askcontinue, autostatus, badgeinfo, bc, botcheck, botpromo, clips, colorcycle, extrachannels, followmessage,
-getdata, hoursstreamedcategorieshistory, hoursstreamedhistory, howmany, id, isdown, logchannel, modleaderboard, monitor, names, percent,
-resumeafk, shoutout, streamerstreakhistory, submessage, tweetnotify, warn, watch, watchalert, watchban, watchlist.
-Im letzten Monat am meisten genutzt davon: `getdata` (11), `badgeinfo` (9), `ask` (9). Moderations-Module ohne Ersatz: `join-check` und
-`new-account-followers-guard` (keine `userJoin`-Quelle ohne Join-Poller).
+Keine: alle Commands des Live-Bots sind portiert. Moderations-Module ohne Ersatz: `join-check` und `new-account-followers-guard`
+(keine `userJoin`-Quelle ohne Join-Poller).
 
 ## Nach dem Umstieg
 Repo: `git push origin rewrite` (Remote `alexmoderat/selfbot-2`) und den Branch `rewrite` spaeter nach `main` mergen, sobald der Alt-Bot weg ist.
