@@ -13,11 +13,12 @@ import type { ChatMessageEvent, ChatNotificationEvent, TwitchBadge } from "../pl
  */
 const TOKEN_REFRESH_INTERVAL = 30 * 60_000;
 // Twitch laesst 20 Joins je 10 s zu (verifizierte Bots 2000) und ignoriert den Rest still - die Bibliothek bremst Joins nicht selbst
-const isDefaultLimits = () => getConfig().values.irc.rateLimits === "default";
-// Join-Abstand: Twitch laesst bei nicht verifizierten Konten 20 Joins/10 s zu und ignoriert den Rest still (dann Timeout nach 2 s).
-// Mit 550 ms bleibt der Bot knapp darunter und joint ohne Fehler; verifizierte Bots (2000/10 s) brauchen kaum Abstand.
-// Ein schnelleres "Antasten" (100 ms, bremsen bei Fehlern) brachte nur Timeouts (24.11.2026, zurueckgenommen).
-const joinSpacing = () => (getConfig().values.irc.rateLimits === "default") ? 550 : 8;
+// Join wie DontAddThisBot (src/clients/JoinChannels.js, am 24.11.2026 mit dem echten Code gemessen: 250 Channels in ~130 s):
+// alle JOINs mit 8 ms Abstand abschicken, Fehler (Timeout nach 2 s) ignorieren und verspaetete Antworten von Twitch ueber das
+// JOIN-Ereignis eintragen. Twitch beantwortet die JOINs im eigenen Takt (20 je 10 s, in der Reihenfolge des Eingangs). Kein
+// zweiter Durchgang und keine Wiederholung vor Ablauf von RESYNC_AFTER: neue JOINs wuerden nur die Warteschlange verlaengern.
+const JOIN_SPACING = 8;
+const RESYNC_AFTER = 240_000;
 
 export type IrcHandlers = {
 	message: (event: ChatMessageEvent, firstMessage: boolean) => void;
@@ -112,8 +113,7 @@ class IrcReader {
 			username: nick.toLowerCase(),
 			password: `oauth:${token}`,
 			rateLimits: getConfig().values.irc.rateLimits,
-			// Mehrere IRC-Verbindungen statt einer grossen: fookstee/drapsnatt liegen bei etwa 24-27 Channels je Verbindung
-			maxChannelCountPerConnection: getConfig().values.irc.maxChannelsPerConnection,
+			// Verbindungsgrenze der Bibliothek (Standard) wie bei DontAddThisBot; config irc.maxChannelsPerConnection wird nicht mehr genutzt
 			ignoreUnhandledPromiseRejections: true
 		});
 		client.use(new AlternateMessageModifier(client));
@@ -127,7 +127,11 @@ class IrcReader {
 			}
 		});
 		// Wie DontAddThisBot (events/*.js): JOIN/PART protokollieren, NOTICE und CLEARCHAT auf den Bot auswerten, USERSTATE als Rollenstand
-		client.on("JOIN", msg => console.log(`[irc] Joined channel ${msg.channelName}`));
+		client.on("JOIN", (msg) => {
+			// Wie DontAddThisBot (events/JOIN.js): auch verspaetete Antworten tragen den Channel ein
+			client.joinedChannels.add(msg.channelName);
+			console.log(`[irc] Joined channel ${msg.channelName}`);
+		});
 		client.on("PART", msg => console.warn(`[irc] Left channel ${msg.channelName}`));
 		client.on("NOTICE", (msg) => {
 			if (msg.messageID && msg.channelName) {
@@ -143,7 +147,12 @@ class IrcReader {
 			this.#roles.set(msg.channelName, (msg.isMod) ? "moderator" : (msg.badges.hasVIP) ? "vip" : "none");
 			handlers.userstate?.(msg.channelName, msg.isMod);
 		});
-		client.on("error", (e: Error) => console.warn("[irc] Fehler", e.message));
+		client.on("error", (e: Error) => {
+			// JoinError (Timeout nach 2 s): Twitch antwortet spaeter, der Channel kommt ueber das JOIN-Ereignis
+			if (e.name !== "JoinError") {
+				console.warn("[irc] Fehler", e.message);
+			}
+		});
 		client.on("ready", () => console.log(`[irc] Verbunden als ${nick}`));
 
 		this.#client = client;
@@ -169,59 +178,47 @@ class IrcReader {
 		this.#priority = priority;
 	}
 
-	async #tryJoin (login: string) {
-		try {
-			await this.#client?.join(login);
-			return true;
-		}
-		catch {
-			return false;
-		}
-	}
-
 	async #joinAll () {
 		const order = [...this.#wanted].sort((a, b) => this.#priority(a) - this.#priority(b));
 		const started = Date.now();
-		const pending: Promise<boolean>[] = [];
+		let sent = 0;
 		for (const login of order) {
 			if (this.#client?.joinedChannels.has(login)) {
 				continue;
 			}
 
-			await new Promise(resolve => setTimeout(resolve, joinSpacing()));
-			pending.push(this.#tryJoin(login));
+			await new Promise(resolve => setTimeout(resolve, JOIN_SPACING));
+			sent++;
+			void this.#client?.join(login).catch(() => {});
 		}
 
-		const results = await Promise.all(pending);
-		const failed = results.filter(i => !i).length;
-		const spacing = joinSpacing();
-
-		// Zweiter Durchgang fuer die, die Twitch ignoriert hat (im langsamen Takt)
-		let retried = 0;
-		for (const login of order) {
-			if (this.#client && !this.#client.joinedChannels.has(login)) {
-				retried++;
-				await new Promise(resolve => setTimeout(resolve, joinSpacing()));
-				await this.#tryJoin(login);
+		console.log(`[irc] ${sent} Joins abgeschickt in ${Math.round((Date.now() - started) / 1000)} s`);
+		// Zusammenfassung, sobald alle drin sind (oder nach 5 Minuten), danach holt der Abgleich Nachzuegler nach
+		const report = setInterval(() => {
+			const joined = this.#client?.joinedChannels.size ?? 0;
+			if (joined >= order.length || Date.now() - started > 300_000) {
+				clearInterval(report);
+				console.log(`[irc] Join-Durchlauf: ${joined}/${order.length} in ${Math.round((Date.now() - started) / 1000)} s`);
 			}
-		}
+		}, 2000);
+		report.unref();
 
-		console.log(`[irc] Join-Durchlauf: ${this.#client?.joinedChannels.size ?? 0}/${order.length} in ${Math.round((Date.now() - started) / 1000)} s, ${failed} verzoegert, ${retried} im zweiten Durchgang, Abstand zuletzt ${Math.round(spacing)} ms`);
-
-		this.#syncTimer ??= setInterval(() => {
-			for (const login of this.#wanted) {
-				if (this.#client && !this.#client.joinedChannels.has(login)) {
-					this.join(login);
+		setTimeout(() => {
+			this.#syncTimer ??= setInterval(() => {
+				for (const login of this.#wanted) {
+					if (this.#client && !this.#client.joinedChannels.has(login)) {
+						this.join(login);
+					}
 				}
-			}
-		}, 60_000);
-		this.#syncTimer.unref();
+			}, 60_000);
+			this.#syncTimer.unref();
+		}, Math.max(0, RESYNC_AFTER - (Date.now() - started))).unref();
 	}
 
 	/** Channel mitlesen (Login ohne #); doppelte Aufrufe sind harmlos */
 	join (login: string) {
 		this.#wanted.add(login.toLowerCase());
-		void this.#client?.join(login.toLowerCase()).catch((e: unknown) => console.warn(`[irc] Join ${login} fehlgeschlagen`, e));
+		void this.#client?.join(login.toLowerCase()).catch(() => {});
 	}
 
 	part (login: string) {
