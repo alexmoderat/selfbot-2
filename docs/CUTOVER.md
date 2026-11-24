@@ -43,8 +43,8 @@ steht nur in `selfbot2_*` und geht an den alten Bot **nicht** zurueck. Ein Rueck
 - **Neue Crons:** `github-watch` (`GITHUB_WATCH_REPOS`, optional `GITHUB_TOKEN`) und `command-selftest` (alle 10 Minuten, Alarm per Discord).
 
 ## Commands des Live-Bots, die im Neubau noch fehlen
-Keine: alle Commands des Live-Bots sind portiert. Moderations-Module ohne Ersatz: `join-check` und `new-account-followers-guard`
-(keine `userJoin`-Quelle ohne Join-Poller).
+Keine: alle Commands des Live-Bots sind portiert. Bewusst nicht uebernommen (alexmoderat, 24.11.2026: "brauchen wir eigentlich nicht"):
+die Moderations-Module `join-check` und `new-account-followers-guard`.
 
 ## Nach dem Umstieg
 Repo: `git push origin rewrite` (Remote `alexmoderat/selfbot-2`) und den Branch `rewrite` spaeter nach `main` mergen, sobald der Alt-Bot weg ist.
