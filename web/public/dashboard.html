@@ -2671,6 +2671,20 @@
 						</div>
 						<div class="toggle-pair" id="toggleModeration"></div>
 					</div>
+					<!-- ninou2, 24.11.2026: "alex can the prefix be set from the website?" -->
+					<div class="data-row" style="grid-template-columns: 1fr auto">
+						<div>
+							<div class="cell-mono" style="color: #3a9bd0">Command prefix</div>
+							<div class="cell-muted" style="font-size: 14px">
+								The prefix for the bot's commands in your channel (any word or symbol up to 3 characters, e.g. <b>!</b> or <b>$$</b>). Empty resets it to the default. The website shows your commands with this prefix.
+							</div>
+						</div>
+						<div style="display: flex; gap: 8px; align-items: center">
+							<input type="text" id="channelPrefix" maxlength="3" style="width: 70px; text-align: center" placeholder="sb" onkeydown="if (event.key === 'Enter') saveChannelPrefix()" />
+							<button type="button" class="btn btn-primary btn-sm" onclick="saveChannelPrefix()">Save</button>
+							<button type="button" class="btn btn-sm" onclick="resetChannelPrefix()">Reset</button>
+						</div>
+					</div>
 					<div class="data-row" style="grid-template-columns: 1fr auto">
 						<div>
 							<div class="cell-mono" style="color: #3a9bd0">7TV !add / !remove</div>
@@ -3940,7 +3954,7 @@
         </div>`;
 				}
 				return `<div class="data-row" style="grid-template-columns:160px 1fr 96px 100px 112px 120px">
-        <div class="cell-mono msg-cell cmd-name-cell" style="color:#3a9bd0" title="Click to rename" onclick="editCmdCell(this, '${esc(cmd.name)}', 'name')">!${esc(String(cmd.name).replace(/^!/, ''))}</div>
+        <div class="cell-mono msg-cell cmd-name-cell" style="color:#3a9bd0" title="Click to rename" onclick="editCmdCell(this, '${esc(cmd.name)}', 'name')">${esc(cmdPrefix())}${esc(String(cmd.name).replace(/^!/, ''))}</div>
         <div class="cell-muted msg-cell" style="white-space:pre-wrap;word-break:break-word" title="Click to edit" onclick="editCmdCell(this, '${esc(cmd.name)}', 'response')">${esc(cmd.response)}</div>
         <div style="font-size:14px;color:#9a9c9b"><span class="msg-cell" title="Click to change the cooldown" onclick="editCmdCell(this, '${esc(cmd.name)}', 'cooldown')">${esc(cmd.cooldown ?? 5)}s</span>${isRaidTemplate(cmd.name) ? ` · <span class="msg-cell" style="display:inline-block;min-width:34px;text-align:center" title="Click to change (1-5)" onclick="editTimesCell(this, 'cmd', '${esc(String(cmd.name).replace(/^!/, ''))}', '', ${Number(cmd.times) || 1})">${Number(cmd.times) || 1}×</span>` : ''}<br><span class="uses-link" title="who used it in your channel (since 23.10.2026)" onclick="showCommandUsers('${esc(String(cmd.name).replace(/^!/, ''))}', true)">${esc(cmd.uses ?? 0)} use${cmd.uses === 1 ? '' : 's'}</span></div>
         <div class="cell-muted cmd-date">${cmdDateCell(cmd)}</div>
@@ -4134,6 +4148,13 @@
 			function renderChannelSettings() {
 				const s = data.channelSettings;
 				if (!s) return;
+				const prefixInput = document.getElementById('channelPrefix');
+				if (prefixInput && document.activeElement !== prefixInput) prefixInput.value = s.prefix === s.defaultPrefix ? '' : s.prefix;
+				if (prefixInput) prefixInput.placeholder = s.defaultPrefix || 'sb';
+				if (s.prefix && data.prefix !== s.prefix) {
+					data.prefix = s.prefix;
+					renderCommands();
+				}
 				document.getElementById('toggleCommandsAllowed').innerHTML =
 					toggleBtn(s.commandsAllowed, 'Yes', `setChannelSetting('commandsAllowed', true)`) + toggleBtn(!s.commandsAllowed, 'No', `setChannelSetting('commandsAllowed', false)`);
 				document.getElementById('toggleModeration').innerHTML =
@@ -4157,6 +4178,18 @@
 				document.getElementById('badgeAlertsEdit').hidden = badgeTextEditing;
 				document.getElementById('badgeAlertsConfirm').hidden = !badgeTextEditing;
 				document.getElementById('badgeAlertsUndo').hidden = !badgeTextEditing;
+			}
+
+			// Eigenen Prefix speichern/zuruecksetzen; danach zeigt die Seite die Commands mit dem neuen Prefix
+			async function saveChannelPrefix() {
+				const value = document.getElementById('channelPrefix').value.trim();
+				await setChannelSetting('prefix', value);
+				renderCommands();
+				if (data.botSettings) renderBotSettings();
+			}
+			function resetChannelPrefix() {
+				document.getElementById('channelPrefix').value = '';
+				saveChannelPrefix();
 			}
 
 			let badgeTextEditing = false;

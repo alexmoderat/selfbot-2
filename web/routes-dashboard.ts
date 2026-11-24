@@ -19,6 +19,7 @@ import { getConfig } from "../config.ts";
 import { loadOtherBotCommands, type ListedCommand } from "../utils/command-listing.ts";
 import { query as utilityQuery } from "../utils/utility-db.ts";
 import { isGeneralCommand } from "../utils/general-commands.ts";
+import { prefixProblem } from "../utils/invocation.ts";
 
 /**
  * Dashboard-API aus sb-v2s auth-server.ts (/api/me, /api/admin/*, /api/banphrases, /api/commands, /api/settings/*,
@@ -69,6 +70,9 @@ const setBlock = async (existing: Filter | undefined, wanted: boolean, create: (
 };
 
 const channelSettings = async (channel: Channel) => ({
+	// Eigener Prefix des Channels (ninou2, 24.11.2026: "alex can the prefix be set from the website?"), sonst der Bot-Prefix
+	prefix: await sb.Command.getPrefix(channel),
+	defaultPrefix: sb.Command.prefix,
 	commandsAllowed: !channelBlock(channel)?.Active,
 	moderation: ((await channel.getDataProperty("autobanDisabled")) === true) ? "disabled" : "automatic",
 	crossban: (await channel.getDataProperty("crossbanOptIn")) === true,
@@ -89,7 +93,11 @@ const raidActiveCount = async (channel: Channel) => {
 };
 
 const applyChannelSettings = async (req: Req, channel: Channel) => {
-	const { commandsAllowed, moderation, crossban, sevenTvAccess, badgeAlerts, badgeAlertsMessage, raidNotify: raidNotifyWanted } = req.body;
+	const { prefix, commandsAllowed, moderation, crossban, sevenTvAccess, badgeAlerts, badgeAlertsMessage, raidNotify: raidNotifyWanted } = req.body;
+	if (typeof prefix === "string") {
+		const value = prefix.trim().toLowerCase();
+		await channel.setDataProperty("prefix", (!value || value === "reset" || value === sb.Command.prefix.toLowerCase()) ? null : value);
+	}
 	if (typeof commandsAllowed === "boolean") {
 		const by = await issuer(req);
 		await setBlock(channelBlock(channel), !commandsAllowed, () => Filter.create({ Channel: channel.ID, Type: "Blacklist", Response: "None", Issued_By: by }));
@@ -683,6 +691,15 @@ export const createDashboardRouter = () => {
 	router.post("/api/settings/channel", requireSession, route(async (req, res) => {
 		const channel = sessionChannel(req, res);
 		if (channel) {
+			const wanted = (typeof req.body.prefix === "string") ? req.body.prefix.trim().toLowerCase() : null;
+			if (wanted && wanted !== "reset" && wanted !== sb.Command.prefix.toLowerCase()) {
+				const problem = prefixProblem(wanted);
+				if (problem) {
+					res.status(400).json({ error: `that prefix doesn't work: ${problem}` });
+					return;
+				}
+			}
+
 			res.json(await applyChannelSettings(req, channel));
 		}
 	}));
