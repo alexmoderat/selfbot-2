@@ -1,5 +1,7 @@
 import { defineCron } from "../../classes/cron.ts";
 import { Command, type Context } from "../../classes/command.ts";
+import { Channel } from "../../classes/channel.ts";
+import { User } from "../../classes/user.ts";
 import { sendAlert } from "../../singletons/moderation.ts";
 import { PROBES, evaluate, judge, type ProbeState } from "../../utils/selftest.ts";
 
@@ -16,11 +18,18 @@ const runProbe = async (probe: (typeof PROBES)[number]) => {
 		return "Command nicht geladen";
 	}
 
+	const user = await User.get("alexmoderat");
+	const channel = Channel.get("alexmoderat");
+	if (!user || !channel) {
+		return "Testuser oder -channel nicht gefunden";
+	}
+
 	const replies: string[] = [];
 	const context = {
 		displayName: "selftest",
-		user: null,
-		channel: { Name: "alexmoderat", ID: null },
+		user,
+		channel,
+		platform: channel.Platform,
 		usedPrefix: "!",
 		invocation: probe.command,
 		params: {},

@@ -33,6 +33,9 @@ import * as modLeaderboard from "./singletons/mod-leaderboard.ts";
 import * as watchlist from "./singletons/watchlist.ts";
 import * as eventFeed from "./singletons/event-feed.ts";
 import * as colorCycler from "./singletons/color-cycler.ts";
+import { registerBotStatusVariables } from "./utils/bot-status.ts";
+import { ircReader } from "./singletons/irc-reader.ts";
+import { pubsub } from "./singletons/pubsub.ts";
 
 type ModuleListConfig = {
 	disableAll: boolean;
@@ -163,6 +166,11 @@ globalThis.sb = {
 
 await sb.modules.moderation.initialize();
 await sb.modules.colorCycler.initialize();
+registerBotStatusVariables({
+	irc: () => ircReader.status(),
+	pubsub: () => pubsub.status(),
+	live: () => (sb.Platform.get("twitch") as { liveIds?: ReadonlySet<string>; } | null)?.liveIds?.size ?? 0
+});
 await sb.ChatModule.initialize();
 console.timeEnd("basic bot modules");
 
