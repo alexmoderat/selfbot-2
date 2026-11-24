@@ -66,7 +66,8 @@ export default declare({
 		const latency = (context.platform.name === "twitch") ? await getTwitchLatency() : null;
 		const memory = (process.memoryUsage().rss / 1024 / 1024).toFixed(2);
 		const twitch = sb.Platform.get("twitch");
-		const channels = (twitch) ? sb.Channel.getJoinableForPlatform(twitch).length : 0;
+		// Tatsaechlich per IRC gejointe Channels (nicht die Zahl der Eintraege in der Datenbank wie bei DontAddThisBot)
+		const channels = (twitch) ? ircReader.status().joined : 0;
 
 		const parts = [
 			`uptime: ${formatUptime(Date.now() - BOT_START)}`,
