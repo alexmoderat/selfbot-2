@@ -39,6 +39,9 @@ export const joinByLogin = async (login: string): Promise<JoinResult> => {
 	const mode: ChannelMode = (mods?.has(user.id) || user.id === platform.selfId) ? "Moderator" : "Write";
 	if (!channel) {
 		channel = await sb.Channel.add(user.login, platform, mode, user.id);
+		// Neue Channels: nur der Bot-Prefix, kein Zweit-Prefix "!" (ninou2, 24.11.2026: "this way will avoid any misunderstanding");
+		// mit "<prefix> setprefix !" laesst sich "!" als eigener Prefix wieder einstellen
+		await channel.setDataProperty("altPrefixDisabled", true);
 	}
 	else {
 		if (channel.Name !== user.login) {

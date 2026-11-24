@@ -2358,7 +2358,7 @@
 					</button>
 					<!-- ninou2, 24.11.2026: "create a new tab for them, like General custom commands" -->
 					<button class="nav-item" onclick="showPage('general-commands')">
-						<span class="nav-icon">🧰</span> General Commands
+						<span class="nav-icon">🧰</span> Channel Commands
 						<span class="nav-badge" id="navGenCmdCount">0</span>
 					</button>
 					<!-- ninou2, 03.11.2026: "the new TAB title should show [on] the main page [of] the website under COMMANDS, add USE COMMANDS" -->
@@ -2633,10 +2633,10 @@
 			<!-- ═══ General Commands (vom Bot angelegte Custom Commands, in jedem Channel gleich) ═══ -->
 			<div class="page page-hidden" id="page-general-commands">
 				<div class="section-header">
-					<div class="section-title">General Commands <span class="count-pill" id="countGeneralCommands">0</span></div>
+					<div class="section-title">Channel Commands <span class="count-pill" id="countGeneralCommands">0</span></div>
 				</div>
 				<p class="section-desc">
-					General commands the bot keeps as custom commands in every channel (they use the bot's variables). Your own commands are under Custom Commands.
+					Commands the bot keeps for every channel (they use the bot's variables and are used a lot). Your own commands are under Custom Commands.
 				</p>
 				<div id="generalCommandList"></div>
 			</div>
@@ -3155,7 +3155,7 @@
 				overview: 'Overview',
 				banphrases: 'Banphrases',
 				commands: 'Custom Commands',
-				'general-commands': 'General Commands',
+				'general-commands': 'Channel Commands',
 				settings: 'Bot Commands',
 				notify: 'Live Notify',
 				titlenotify: 'Title Notify',
@@ -3876,7 +3876,7 @@
 						`</div>`;
 				};
 				table(own, 'commandList', 'No commands yet. Add one above.');
-				table(general, 'generalCommandList', 'No general commands.');
+				table(general, 'generalCommandList', 'No channel commands.');
 			}
 
 			// !raidping / !raidreminder: Vorlagen fuer den Raid-Ping mit Anzahl 1-5 (ninou2, 14.11.2026)

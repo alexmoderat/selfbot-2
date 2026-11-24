@@ -63,7 +63,7 @@ export abstract class Platform<T extends PlatformConfig = PlatformConfig> {
 	 */
 	async handleCommand (request: CommandRequest): Promise<boolean> {
 		const { Command } = await import("../classes/command.ts");
-		const { parseInvocation } = await import("../utils/invocation.ts");
+		const { ALT_PREFIX, parseInvocation } = await import("../utils/invocation.ts");
 
 		const prefix = await Command.getPrefix(request.channel);
 		const isNoPrefix = (invocation: string) => Boolean(Command.get(invocation)?.Flags.includes("no-prefix"));
@@ -73,6 +73,11 @@ export abstract class Platform<T extends PlatformConfig = PlatformConfig> {
 			parsed = parseInvocation(request.message, Command.prefix, isNoPrefix);
 		}
 		if (!parsed) {
+			return false;
+		}
+
+		// Zweit-Prefix "!" in diesem Channel aus (neue Channels, ninou2, 24.11.2026); ein eigener Channel-Prefix "!" bleibt gueltig
+		if (request.channel && parsed.usedPrefix === ALT_PREFIX && prefix !== ALT_PREFIX && (await request.channel.getDataProperty("altPrefixDisabled")) === true) {
 			return false;
 		}
 
