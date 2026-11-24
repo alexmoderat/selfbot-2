@@ -1,5 +1,6 @@
 import { defineCron } from "../../classes/cron.ts";
 import * as timers from "../../singletons/timers.ts";
+import { resolveVariables } from "../../utils/variables.ts";
 import { isTimerDue, withGroupLastSent } from "../../utils/timers.ts";
 
 /**
@@ -47,7 +48,17 @@ export default defineCron({
 					other.Last_Sent = now;
 				}
 			}
-			await channel.send(raw.Message).catch((e: unknown) => console.warn(`[timers] #${channel.Name} ${raw.UUID.slice(0, 8)}`, e));
+			// Variablen wie bei Custom Commands ({bot_*}, {live_*}, {si_*} ...); bei einem Fehler geht der Rohtext raus
+			const text = await resolveVariables(raw.Message.replaceAll(/\{channel\}/gi, channel.Name), [], { channel: channel.Name, twitchId: channel.Specific_ID })
+				.catch((e: unknown) => {
+					console.warn(`[timers] Variablen in #${channel.Name} nicht aufloesbar`, e);
+					return raw.Message;
+				});
+			if (!text.trim()) {
+				continue;
+			}
+
+			await channel.send(text).catch((e: unknown) => console.warn(`[timers] #${channel.Name} ${raw.UUID.slice(0, 8)}`, e));
 		}
 	}
 });
