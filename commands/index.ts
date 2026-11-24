@@ -9,7 +9,6 @@ import AfkCommand from "./afk/index.ts";
 import AskCommand from "./ask/index.ts";
 import AskcontinueCommand from "./askcontinue/index.ts";
 import AutobanCommand from "./autoban/index.ts";
-import AutostatusCommand from "./autostatus/index.ts";
 import BadgealertsCommand from "./badgealerts/index.ts";
 import BadgeinfoCommand from "./badgeinfo/index.ts";
 import BanCommand from "./ban/index.ts";
@@ -135,7 +134,6 @@ export const commandDefinitions: CommandDefinition[] = [
 	AskCommand,
 	AskcontinueCommand,
 	AutobanCommand,
-	AutostatusCommand,
 	BadgealertsCommand,
 	BadgeinfoCommand,
 	BanCommand,

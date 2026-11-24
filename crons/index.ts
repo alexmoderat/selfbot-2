@@ -1,7 +1,6 @@
 import type { CronDefinition } from "../classes/cron.ts";
 
 import AutoJoinCron from "./auto-join/index.ts";
-import AutostatusCron from "./autostatus/index.ts";
 import BadgeWatchCron from "./badge-watch/index.ts";
 import BanCheckCron from "./ban-check/index.ts";
 import BanWatchCron from "./ban-watch/index.ts";
@@ -23,7 +22,6 @@ import WatchtimeCron from "./watchtime/index.ts";
 
 export const cronDefinitions: CronDefinition[] = [
 	AutoJoinCron,
-	AutostatusCron,
 	BadgeWatchCron,
 	BanCheckCron,
 	BanWatchCron,

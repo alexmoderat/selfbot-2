@@ -35,6 +35,7 @@ fasst zusammen, was davon im Neubau schon gleich ist, was noch fehlt und was bew
 Commands `!wil`/`!wilb`/`!wilbv` des Live-Bots sind importiert), Dashboard-Seiten im eingeloggten Zustand.
 
 ## Bewusst anders
+- `autostatus` (Cron und Command) entfernt (24.11.2026): Die Statuszeile postet jetzt ein Timer mit den Variablen `{bot_uptime}`, `{bot_memory}`, `{bot_joined}`, `{bot_live}`, `{live_viewers}`, `{bot_irc}`, `{bot_ps}`.
 - `join-check` und `new-account-followers-guard` (alexmoderat, 24.11.2026: "brauchen wir eigentlich nicht").
 - Eigene Befehle des Neubaus, die der Live-Bot als Custom Command hat (`botwebsite`, `stalk`, `user`, `whoislive`, `lastclips` ...).
 - IRC-Join: 550 ms Abstand bei `default`-Limits (nicht verifiziertes Konto), `msg_rejected_mandatory` wird nur geloggt.
