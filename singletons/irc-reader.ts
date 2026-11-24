@@ -12,6 +12,8 @@ import type { ChatMessageEvent, ChatNotificationEvent, TwitchBadge } from "../pl
  * Mit transport "irc" liest die Verbindung alle Channels und sendet auch selbst (say).
  */
 const TOKEN_REFRESH_INTERVAL = 30 * 60_000;
+// Twitch laesst 20 Joins je 10 s zu (verifizierte Bots 2000) und ignoriert den Rest still - die Bibliothek bremst Joins nicht selbst
+const joinSpacing = () => (getConfig().values.irc.rateLimits === "default") ? 550 : 8;
 
 export type IrcHandlers = {
 	message: (event: ChatMessageEvent, firstMessage: boolean) => void;
@@ -84,6 +86,7 @@ class IrcReader {
 	/** Gewuenschte Channels: join() kommt vor dem Start (Token wird asynchron geholt), also merken und beim Start nachholen */
 	readonly #wanted = new Set<string>();
 	#refreshTimer: NodeJS.Timeout | null = null;
+	#syncTimer: NodeJS.Timeout | null = null;
 
 	async start (nick: string, handlers: IrcHandlers) {
 		if (this.#client) {
@@ -114,9 +117,7 @@ class IrcReader {
 
 		this.#client = client;
 		client.connect();
-		for (const login of this.#wanted) {
-			this.join(login);
-		}
+		void this.#joinAll();
 
 		// Neue Verbindungen (Reconnect) lesen das Passwort aus der geteilten Konfiguration: Token aktuell halten
 		this.#refreshTimer = setInterval(() => {
@@ -125,6 +126,29 @@ class IrcReader {
 			}).catch((e: unknown) => console.warn("[irc] Token nicht erneuerbar", e));
 		}, TOKEN_REFRESH_INTERVAL);
 		this.#refreshTimer.unref();
+	}
+
+	/**
+	 * Alle gewuenschten Channels joinen - wie DontAddThisBot (JoinChannels.js): nacheinander (8 ms bei verifizierten Bots, sonst 550 ms wegen 20 Joins/10 s), join() ohne await,
+	 * Fehler nur melden. Alle 250 gleichzeitig abzusetzen laeuft in das 2-s-Zeitlimit der Bibliothek. Danach holt ein Abgleich
+	 * jede Minute Channels nach, die nicht gejoint sind.
+	 */
+	async #joinAll () {
+		for (const login of this.#wanted) {
+			if (!this.#client?.joinedChannels.has(login)) {
+				await new Promise(resolve => setTimeout(resolve, joinSpacing()));
+				this.join(login);
+			}
+		}
+
+		this.#syncTimer ??= setInterval(() => {
+			for (const login of this.#wanted) {
+				if (this.#client && !this.#client.joinedChannels.has(login)) {
+					this.join(login);
+				}
+			}
+		}, 60_000);
+		this.#syncTimer.unref();
 	}
 
 	/** Channel mitlesen (Login ohne #); doppelte Aufrufe sind harmlos */
@@ -155,6 +179,10 @@ class IrcReader {
 	stop () {
 		if (this.#refreshTimer) {
 			clearInterval(this.#refreshTimer);
+		}
+		if (this.#syncTimer) {
+			clearInterval(this.#syncTimer);
+			this.#syncTimer = null;
 		}
 		this.#client?.close();
 		this.#client = null;
