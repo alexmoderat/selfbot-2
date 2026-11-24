@@ -33,6 +33,8 @@ const DEFINITIONS = [
 	"selfbot2_data/tables/Channel_Timer",
 	"selfbot2_data/tables/Stream_Hash_Log",
 	"selfbot2_data/tables/Fake_Live_Watch",
+	"selfbot2_data/tables/Watchlist",
+	"selfbot2_data/tables/Watch_Alert",
 	"selfbot2_data/tables/Suggestion",
 	"selfbot2_data/tables/Notify_Live",
 	"selfbot2_data/tables/Notify_Ban",

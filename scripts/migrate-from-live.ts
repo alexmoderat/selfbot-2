@@ -79,6 +79,8 @@ const SPECS: Spec[] = [
 	{ pg: "notifyGameChange", target: "Notify_Game_Change", schema: "selfbot2_data" },
 	{ pg: "titleNotify", target: "Title_Notify", schema: "selfbot2_data", overrides: { User_Alias: "userAlias" } },
 	{ pg: "titleNotifyOptout", target: "Title_Notify_Optout", schema: "selfbot2_data" },
+	{ pg: "watchlist", target: "Watchlist", schema: "selfbot2_data" },
+	{ pg: "watchAlert", target: "Watch_Alert", schema: "selfbot2_data" },
 	{ pg: "afks", target: "AFK", schema: "selfbot2_core", overrides: { User_Alias: "userId", Interrupted_ID: "interruptedId" } },
 	{ pg: "filters", target: "Filter", schema: "selfbot2_core", overrides: { User_Alias: "userId", Channel: "channelId" }, constants: { Platform: 1 } },
 	{ pg: "reminderHistory", target: "Reminder_History", schema: "selfbot2_core", overrides: { Channel: "channelId" }, constants: { Platform: 1 } },

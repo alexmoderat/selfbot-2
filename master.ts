@@ -27,6 +27,12 @@ import * as notifications from "./singletons/notifications.ts";
 import * as channelManager from "./singletons/channel-manager.ts";
 import * as channelSuspension from "./singletons/channel-suspension.ts";
 import * as fakeLive from "./singletons/fake-live.ts";
+import * as watchChannels from "./singletons/watch-channels.ts";
+import * as watchAlerts from "./singletons/watch-alerts.ts";
+import * as modLeaderboard from "./singletons/mod-leaderboard.ts";
+import * as watchlist from "./singletons/watchlist.ts";
+import * as eventFeed from "./singletons/event-feed.ts";
+import * as colorCycler from "./singletons/color-cycler.ts";
 
 type ModuleListConfig = {
 	disableAll: boolean;
@@ -44,7 +50,7 @@ interface GlobalSb {
 	Crons: CronWrapper[];
 	Filter: typeof Filter;
 	/** Zustand der Module fuer den debug-Command, z. B. "sb js sb.modules.moderation" */
-	modules: { moderation: ModerationModule; customCommands: typeof customCommands; triggerCommands: typeof triggerCommands; channelStats: typeof channelStats; streamTracking: typeof streamTracking; chatLogger: typeof chatLogger; notifications: typeof notifications; channelManager: typeof channelManager; channelSuspension: typeof channelSuspension; fakeLive: typeof fakeLive; };
+	modules: { moderation: ModerationModule; customCommands: typeof customCommands; triggerCommands: typeof triggerCommands; channelStats: typeof channelStats; streamTracking: typeof streamTracking; chatLogger: typeof chatLogger; notifications: typeof notifications; channelManager: typeof channelManager; channelSuspension: typeof channelSuspension; fakeLive: typeof fakeLive; watchChannels: typeof watchChannels; watchAlerts: typeof watchAlerts; modLeaderboard: typeof modLeaderboard; watchlist: typeof watchlist; eventFeed: typeof eventFeed; colorCycler: typeof colorCycler; };
 	Platform: typeof Platform;
 	Reminder: typeof Reminder;
 	User: typeof User;
@@ -142,7 +148,13 @@ globalThis.sb = {
 		notifications,
 		channelManager,
 		channelSuspension,
-		fakeLive
+		fakeLive,
+		watchChannels,
+		watchAlerts,
+		modLeaderboard,
+		watchlist,
+		eventFeed,
+		colorCycler
 	},
 	Platform,
 	Reminder,
@@ -150,6 +162,7 @@ globalThis.sb = {
 };
 
 await sb.modules.moderation.initialize();
+await sb.modules.colorCycler.initialize();
 await sb.ChatModule.initialize();
 console.timeEnd("basic bot modules");
 

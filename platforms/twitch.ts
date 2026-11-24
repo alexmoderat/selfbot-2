@@ -275,6 +275,11 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 			return;
 		}
 
+		// Jede Nachricht des Bot-Kontos (gesendet oder von Hand getippt) wechselt die Farbe, wenn colorcycle an ist
+		if (input.chatter_user_id === this.selfId) {
+			void sb.modules.colorCycler.maybeCycle(this.selfId).catch((e: unknown) => console.warn("[color-cycler]", e));
+		}
+
 		// Vom Bot gerade selbst gesendet (Echo aus dem IRC-Chat)
 		if (input.chatter_user_id === this.selfId && this.#isOwnEcho(channel, input.message?.text ?? "")) {
 			return;
