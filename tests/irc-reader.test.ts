@@ -45,3 +45,16 @@ describe("IRC-Adapter", () => {
 		assert.equal(toChatNotificationEvent(ritual), null);
 	});
 });
+
+describe("IRC-Ereignisse wie DontAddThisBot", () => {
+	it("CLEARCHAT auf den Bot und USERSTATE-Rolle werden gelesen", () => {
+		const ban = parseTwitchMessage("@room-id=1;target-user-id=2;tmi-sent-ts=1 :tmi.twitch.tv CLEARCHAT #chan :alexmoderat") as unknown as { targetUsername: string; banDuration?: number; };
+		assert.equal(ban.targetUsername, "alexmoderat");
+		assert.equal(ban.banDuration, undefined);
+		const timeout = parseTwitchMessage("@ban-duration=600;room-id=1;target-user-id=2;tmi-sent-ts=1 :tmi.twitch.tv CLEARCHAT #chan :alexmoderat") as unknown as { banDuration?: number; };
+		assert.equal(timeout.banDuration, 600);
+		const state = parseTwitchMessage("@badge-info=;badges=moderator/1;color=;display-name=x;emote-sets=0;mod=1;subscriber=0;turbo=0;user-type=mod :tmi.twitch.tv USERSTATE #chan") as unknown as { badges: { hasModerator: boolean; hasVIP: boolean; }; };
+		assert.equal(state.badges.hasModerator, true);
+		assert.equal(state.badges.hasVIP, false);
+	});
+});

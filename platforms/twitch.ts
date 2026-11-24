@@ -51,6 +51,43 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 		});
 	}
 
+	/** NOTICE wie bei DontAddThisBot: gebannt -> Channel deaktivieren, gesperrt -> melden, abgelehnte Nachricht -> nur Log (keine Antwort, kein Schleifenrisiko) */
+	async #handleRoomNotice (login: string, messageId: string) {
+		const channel = sb.Channel.get(login, this);
+		const { suspendChannel } = await import("../singletons/channel-suspension.ts");
+		if (messageId === "msg_banned") {
+			console.warn(`[irc] Banned from channel ${login}`);
+			if (channel) {
+				await suspendChannel(channel, "banned");
+			}
+		}
+		else if (messageId === "msg_channel_suspended") {
+			console.warn(`[irc] Suspended channel ${login}`);
+		}
+		else if (messageId === "msg_rejected_mandatory") {
+			console.warn(`[irc] Nachricht in ${login} von den Moderations-Einstellungen abgelehnt`);
+		}
+	}
+
+	/** CLEARCHAT auf den Bot: Bann oder Timeout ab einer Stunde -> Channel verlassen und deaktivieren, kurzer Timeout -> nur verlassen (wie DontAddThisBot) */
+	async #handleSelfCleared (login: string, duration: number | null) {
+		const channel = sb.Channel.get(login, this);
+		const { suspendChannel } = await import("../singletons/channel-suspension.ts");
+		const { sendAlert } = await import("../singletons/moderation.ts");
+		if (duration === null || duration >= 3600) {
+			if (channel) {
+				await suspendChannel(channel, (duration === null) ? "banned" : "timeout");
+			}
+		}
+		else {
+			ircReader.part(login);
+		}
+
+		const what = (duration === null) ? "BANNED" : `TIMEOUT ${duration}s`;
+		console.warn(`[irc] ${what} in ${login}`);
+		await sendAlert(`⚠️ **Bot ${what}** in #${login}`).catch(() => {});
+	}
+
 	async connect () {
 		await this.#loadLiveChannels().catch((e: unknown) => console.warn("[twitch] Live-Status nicht ladbar", e));
 
@@ -61,7 +98,9 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 					.catch((e: unknown) => console.warn("[irc] Nachricht nicht verarbeitet", e))
 					.finally(() => this.#ircFirstMessage.delete(event.message_id));
 			},
-			notice: event => this.#handleChatNotification(event)
+			notice: event => this.#handleChatNotification(event),
+			roomNotice: (login, id) => void this.#handleRoomNotice(login, id).catch((e: unknown) => console.warn("[irc] NOTICE nicht verarbeitet", e)),
+			selfCleared: (login, duration) => void this.#handleSelfCleared(login, duration).catch((e: unknown) => console.warn("[irc] CLEARCHAT nicht verarbeitet", e))
 		}).catch((e: unknown) => console.warn("[irc] Start fehlgeschlagen", e));
 
 		pubsub.init(this);

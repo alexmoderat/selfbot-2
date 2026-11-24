@@ -18,7 +18,13 @@ const joinSpacing = () => (getConfig().values.irc.rateLimits === "default") ? 55
 export type IrcHandlers = {
 	message: (event: ChatMessageEvent, firstMessage: boolean) => void;
 	notice: (event: ChatNotificationEvent) => void;
+	/** NOTICE mit msg-id im Channel (wie DontAddThisBot: msg_banned, msg_channel_suspended, msg_rejected_mandatory) */
+	roomNotice?: (channel: string, messageId: string) => void;
+	/** Der Bot selbst wurde in einem Channel gebannt (durationSeconds null) oder getimeoutet (CLEARCHAT auf den Bot) */
+	selfCleared?: (channel: string, durationSeconds: number | null) => void;
 };
+
+export type SelfRole = "moderator" | "vip" | "none";
 
 type Tags = Record<string, string | null | undefined>;
 
@@ -87,6 +93,7 @@ class IrcReader {
 	readonly #wanted = new Set<string>();
 	#refreshTimer: NodeJS.Timeout | null = null;
 	#syncTimer: NodeJS.Timeout | null = null;
+	readonly #roles = new Map<string, SelfRole>();
 
 	async start (nick: string, handlers: IrcHandlers) {
 		if (this.#client) {
@@ -111,6 +118,22 @@ class IrcReader {
 			if (event) {
 				handlers.notice(event);
 			}
+		});
+		// Wie DontAddThisBot (events/*.js): JOIN/PART protokollieren, NOTICE und CLEARCHAT auf den Bot auswerten, USERSTATE als Rollenstand
+		client.on("JOIN", msg => console.log(`[irc] Joined channel ${msg.channelName}`));
+		client.on("PART", msg => console.warn(`[irc] Left channel ${msg.channelName}`));
+		client.on("NOTICE", (msg) => {
+			if (msg.messageID && msg.channelName) {
+				handlers.roomNotice?.(msg.channelName, msg.messageID);
+			}
+		});
+		client.on("CLEARCHAT", (msg) => {
+			if (msg.targetUsername === nick.toLowerCase()) {
+				handlers.selfCleared?.(msg.channelName, msg.banDuration ?? null);
+			}
+		});
+		client.on("USERSTATE", (msg) => {
+			this.#roles.set(msg.channelName, (msg.badges.hasModerator) ? "moderator" : (msg.badges.hasVIP) ? "vip" : "none");
 		});
 		client.on("error", (e: Error) => console.warn("[irc] Fehler", e.message));
 		client.on("ready", () => console.log(`[irc] Verbunden als ${nick}`));
@@ -172,8 +195,13 @@ class IrcReader {
 		return client.say(login.toLowerCase(), text.replaceAll(/[\r\n]+/g, " "), replyTo ?? undefined);
 	}
 
+	/** Rolle des Bots im Channel laut letztem USERSTATE (wie DontAddThisBot is_mod/is_vip) */
+	roleIn (login: string): SelfRole | null {
+		return this.#roles.get(login.toLowerCase()) ?? null;
+	}
+
 	status () {
-		return { connected: Boolean(this.#client?.ready), connections: this.#client?.connections.length ?? 0, wanted: this.#client?.wantedChannels.size ?? 0, joined: this.#client?.joinedChannels.size ?? 0 };
+		return { connected: Boolean(this.#client?.ready), connections: this.#client?.connections.length ?? 0, wanted: this.#client?.wantedChannels.size ?? 0, moderator: [...this.#roles.values()].filter(i => i === "moderator").length, joined: this.#client?.joinedChannels.size ?? 0 };
 	}
 
 	stop () {
