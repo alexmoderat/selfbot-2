@@ -1,6 +1,7 @@
 import { defineCron } from "../../classes/cron.ts";
 import type { Channel } from "../../classes/channel.ts";
 import { pubsub } from "../../singletons/pubsub.ts";
+import { ircReader } from "../../singletons/irc-reader.ts";
 
 /**
  * Postet alle 8 h einen Status-Text in Channels mit !autostatus on, aus sb-v2. Jeder Channel fuehrt seinen eigenen
@@ -71,7 +72,7 @@ export default defineCron({
 
 		const memory = (process.memoryUsage().rss / 1024 / 1024).toFixed(2);
 		// "joined" statt "channels" (sb-v2, 01.09.2026): aktive Channels inkl. des eigenen, nicht die Mod-Channel-Zahl
-		const status = `🤖 uptime: ${formatUptime(now - BOT_START)} | memory: ${memory}MiB | joined: ${channels.length} (${live} live) | ps: ${pubsub.status().connections}`;
+		const status = `🤖 uptime: ${formatUptime(now - BOT_START)} | memory: ${memory}MiB | joined: ${channels.length} (${live} live) | irc: ${ircReader.status().connections} | ps: ${pubsub.status().connections}`;
 		for (const { channel, dueAt } of due) {
 			await channel.send(status).catch((e: unknown) => console.warn(`[autostatus] #${channel.Name}`, e));
 			await channel.setDataProperty("autostatusNext", nextDue(now, dueAt, POST_INTERVAL));
