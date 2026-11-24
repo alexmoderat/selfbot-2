@@ -36,7 +36,8 @@ export type SelfRole = "moderator" | "vip" | "none";
 type Tags = Record<string, string | null | undefined>;
 
 // dank-twitch-irc schreibt alle Tag-Schluessel klein (msg-param-viewerCount -> msg-param-viewercount)
-const tag = (tags: Tags, key: string) => tags[key.toLowerCase()] ?? undefined;
+// Bibliothek 4.x schrieb alle Tag-Schluessel klein, ab 6.x bleibt die Schreibweise von Twitch erhalten: beide Varianten lesen
+const tag = (tags: Tags, key: string) => tags[key] ?? tags[key.toLowerCase()] ?? undefined;
 
 const toBadges = (badges: { name: string; version: string; }[], info: { name: string; version: string; }[]): TwitchBadge[] => {
 	const infos = new Map(info.map(i => [i.name, i.version]));
@@ -157,7 +158,8 @@ class IrcReader {
 
 		this.#client = client;
 		client.connect();
-		void this.#joinAll();
+		// Wie DontAddThisBot: Joins erst, wenn die erste Verbindung angemeldet ist (davor abgeschickte JOINs bleiben bei 60 stehen)
+		client.once("ready", () => void this.#joinAll());
 
 		// Neue Verbindungen (Reconnect) lesen das Passwort aus der geteilten Konfiguration: Token aktuell halten
 		this.#refreshTimer = setInterval(() => {
@@ -233,7 +235,8 @@ class IrcReader {
 			return Promise.reject(new Error("IRC nicht gestartet"));
 		}
 
-		return client.say(login.toLowerCase(), text.replaceAll(/[\r\n]+/g, " "), replyTo ?? undefined);
+		const clean = text.replaceAll(/[\r\n]+/g, " ");
+		return (replyTo) ? client.reply(login.toLowerCase(), replyTo, clean) : client.say(login.toLowerCase(), clean);
 	}
 
 	/** Rolle des Bots im Channel laut letztem USERSTATE (wie DontAddThisBot is_mod/is_vip) */

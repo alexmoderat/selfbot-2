@@ -355,12 +355,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@kararty/dank-twitch-irc@npm:^4.6.0":
-  version: 4.7.0
-  resolution: "@kararty/dank-twitch-irc@npm:4.7.0"
+"@kararty/dank-twitch-irc@npm:6.2.0":
+  version: 6.2.0
+  resolution: "@kararty/dank-twitch-irc@npm:6.2.0"
   dependencies:
-    "@types/debug": "npm:^4.1.7"
-    "@types/duplexify": "npm:^3.6.1"
     debug-logger: "npm:^0.4.1"
     duplexify: "npm:^4.1.2"
     eventemitter3: "npm:^4.0.7"
@@ -372,7 +370,7 @@ __metadata:
     semaphore-async-await: "npm:^1.5.1"
     simple-websocket: "npm:^9.1.0"
     split2: "npm:^4.1.0"
-  checksum: 10c0/bd13befb2d9b5374d2755bc4b4ea474ff734802186cd8fa791165a79ce68bf43b82fee2ead933a0601a9af83aff2d63e53962bb0cb225daf28e00bbb53467559
+  checksum: 10c0/5114fdf19712fc565595059ae2375dbea00c924a2a0e511388095bf9dba8884290c49f2b40648d37e2c7abe88469dbc7214aadd59477a83b371430bd6a7c31b9
   languageName: node
   linkType: hard
 
@@ -447,24 +445,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/debug@npm:^4.1.7":
-  version: 4.1.13
-  resolution: "@types/debug@npm:4.1.13"
-  dependencies:
-    "@types/ms": "npm:*"
-  checksum: 10c0/e5e124021bbdb23a82727eee0a726ae0fc8a3ae1f57253cbcc47497f259afb357de7f6941375e773e1abbfa1604c1555b901a409d762ec2bb4c1612131d4afb7
-  languageName: node
-  linkType: hard
-
-"@types/duplexify@npm:^3.6.1":
-  version: 3.6.5
-  resolution: "@types/duplexify@npm:3.6.5"
-  dependencies:
-    "@types/node": "npm:*"
-  checksum: 10c0/7bf31e4c713a420a397731b2c99470e3faed7da3b326d70fcd3c219cb6c8f63d188611e699b1053d6bc026656d4bbad987adefd3b7061a82770bd3bd1c944679
-  languageName: node
-  linkType: hard
-
 "@types/express-serve-static-core@npm:^5.0.0":
   version: 5.1.3
   resolution: "@types/express-serve-static-core@npm:5.1.3"
@@ -513,13 +493,6 @@ __metadata:
   version: 3.7.6
   resolution: "@types/luxon@npm:3.7.6"
   checksum: 10c0/135c55910d8f4fb615cbfaa93b173e57e3eed9731da683005acdb84dba5ece5dbbf56cc82330015ccf5247a6e84fefbb2e2ebe255c957636f604f79efacb4214
-  languageName: node
-  linkType: hard
-
-"@types/ms@npm:*":
-  version: 2.1.0
-  resolution: "@types/ms@npm:2.1.0"
-  checksum: 10c0/5ce692ffe1549e1b827d99ef8ff71187457e0eb44adbae38fdf7b9a74bae8d20642ee963c14516db1d35fa2652e65f47680fdf679dcbde52bbfadd021f497225
   languageName: node
   linkType: hard
 
@@ -1957,7 +1930,7 @@ duration-parser@supinic/duration-parser:
   resolution: "selfbot-next@workspace:."
   dependencies:
     "@jprochazk/roll-dice": "npm:^0.4.2"
-    "@kararty/dank-twitch-irc": "npm:^4.6.0"
+    "@kararty/dank-twitch-irc": "npm:6.2.0"
     "@types/express": "npm:^5.0.6"
     "@types/node": "npm:^24.0.0"
     "@types/pg": "npm:^8.23.1"
