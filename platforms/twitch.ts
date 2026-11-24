@@ -100,6 +100,12 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 	async connect () {
 		await this.#loadLiveChannels().catch((e: unknown) => console.warn("[twitch] Live-Status nicht ladbar", e));
 
+		// Join-Reihenfolge: live zuerst, dann Moderator, dann der Rest
+		ircReader.setPriority((login) => {
+			const channel = Channel.get(login, this);
+			return (!channel) ? 3 : (this.#liveIds.has(channel.Specific_ID ?? "")) ? 0 : (channel.Mode === "Moderator") ? 1 : 2;
+		});
+
 		void ircReader.start(this.selfName, {
 			message: (event, firstMessage) => {
 				this.#ircFirstMessage.set(event.message_id, firstMessage);
