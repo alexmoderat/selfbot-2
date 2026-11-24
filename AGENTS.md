@@ -54,3 +54,8 @@ Router-Komfort aus sb-v2 bleibt im Kern: Zweit-Prefix `!` für `no-prefix`, Usag
 - Der Bot läuft als alexmoderat selbst: eigene Nachrichten werden nicht pauschal ignoriert, nur
   die vom Bot gesendeten (über die zurückgegebene Message-ID).
 - Refresh-Token: neue Werte in `.env` gewinnen automatisch gegen den in Redis gespeicherten Stand.
+
+## Vergleich mit dem Altstand
+Vor Umbauten und Umstiegen eine Kopie von alter Oberflaeche und alten Daten sichern (Stand 24.11.2026: `/root/backups/selfbot-live-2026-11-24`:
+UI und Routen als tar, `pg_dump`, MariaDB-Dumps) und danach jede Seite und jeden Abschnitt einzeln gegen den Neubau halten (Routen,
+Antwortfelder, Zahlen, Datenquellen), nicht nur Namen. Ergebnis in `docs/PARITY.md` (ninou2, 24.11.2026).
