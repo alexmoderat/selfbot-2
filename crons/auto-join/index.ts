@@ -14,6 +14,10 @@ export default defineCron({
 	description: "Joins missing channels (new mod channels) and keeps the channel mode in sync with the mod status.",
 	code: async function autoJoin () {
 		const missing = await findMissing();
+		if (!missing) {
+			console.warn("[auto-join] Mod-Liste von Twitch nicht erhalten");
+		}
+
 		if (missing && missing.length > 0) {
 			const batch = missing.slice(0, MAX_PER_CYCLE);
 			console.log(`[auto-join] ${missing.length} fehlend, ${batch.length} in diesem Durchlauf`);
