@@ -116,6 +116,18 @@ export const unbanUser = async (target: BanTarget) => await core.Got.get("Helix"
 	searchParams: { broadcaster_id: target.broadcasterId, moderator_id: getTwitch().selfId, user_id: target.userId }
 });
 
+const BOT_BAN_WINDOW = 15_000;
+const botBans = new Map<string, number>();
+const markBotBan = (username: string, channel: string) => {
+	const key = `${username.toLowerCase()}@${channel.replace(/^#/, "").toLowerCase()}`;
+	const at = Date.now();
+	botBans.set(key, at);
+	setTimeout(() => (botBans.get(key) === at) && botBans.delete(key), BOT_BAN_WINDOW).unref();
+};
+
+/** Hat der Bot diesen Ban/Timeout gerade selbst ausgeloest (Auto-Moderation oder Befehl)? */
+export const wasBotBan = (username: string, channel: string) => botBans.has(`${username.toLowerCase()}@${channel.replace(/^#/, "").toLowerCase()}`);
+
 /**
  * Bannt oder timeoutet ueber Helix. Liefert true bei Erfolg.
  * Automatische Gruende (isAutomatedBanReason) werden in Channels mit "autoban all disable" verworfen.
@@ -126,6 +138,8 @@ export const banUser = async (target: BanTarget, options: BanOptions): Promise<b
 		return false;
 	}
 
+	// Vor der Anfrage merken: die PubSub-Meldung kann vor der Antwort ankommen (ban-block sperrt nur Hand-Bans)
+	markBotBan(target.userName, target.channelName);
 	let response = await postBan(target, options);
 	if (response.statusCode === 422) {
 		console.warn(`[moderation] ${target.userName} ist in #${target.channelName} eingeschraenkt - aufheben und erneut versuchen`);

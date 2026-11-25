@@ -1,4 +1,7 @@
 import { defineChatModule } from "../../classes/chat-module.ts";
+import type { TwitchPlatform } from "../../platforms/twitch.ts";
+import { blockBannedUser, unblockUnbannedUser } from "../../singletons/ban-block.ts";
+import { banBlockDecision } from "../../utils/ban-block.ts";
 
 /**
  * Protokolliert Moderationsaktionen aus chat_moderator_actions (PubSub, Web-Token) und schreibt Bans, Timeouts und
@@ -106,6 +109,17 @@ export default defineChatModule({
 			console.log(`[pubsub] ${parsed.action}: ${parsed.targetUser} in ${channelName} by ${parsed.modName}${(parsed.detail) ? ` ${parsed.detail}` : ""}`);
 
 			const { actions } = sb.modules.moderation;
+			const botTriggered = actions.wasBotBan(parsed.targetUser, channelName);
+			const selfName = (context.platform as TwitchPlatform).selfName;
+			const reason = parsed.record?.reason ?? "";
+			const decision = banBlockDecision({ action: parsed.action, targetUser: parsed.targetUser, modName: parsed.modName, reason, channelName, botTriggered }, selfName);
+			if (decision) {
+				const task = (decision === "block")
+					? blockBannedUser(parsed.targetUser, parsed.targetUserId, reason, selfName)
+					: unblockUnbannedUser(parsed.targetUser);
+				void task.catch((e: unknown) => console.warn(`[ban-block] ${decision} fuer ${parsed.targetUser} fehlgeschlagen`, e));
+			}
+
 			if (!parsed.record || actions.wasRecentlyRecorded(parsed.targetUser, channelName)) {
 				return;
 			}
