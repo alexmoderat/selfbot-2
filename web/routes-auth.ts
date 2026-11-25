@@ -15,6 +15,7 @@ import { checkRunLimits } from "./command-runner.ts";
 import { MAX_REMINDER_TEXT, editReminder, isReminderSource, listReminderHistory, listReminders, removeReminder } from "./reminders.ts";
 import { COOKIE, LOGIN_COOKIE, SESSION_TTL, createLogin, createSession, currentLogin, deleteLogin, deleteSession, getSession, parseCookies } from "./sessions.ts";
 import { link, page, text } from "./html.ts";
+import { getUserBlock } from "../singletons/blocked-users.ts";
 
 /**
  * OAuth-Ablaeufe aus sb-v2s auth-server.ts: /auth/<user> (Nutzer-Token), /add-bot (Channel fuegt den Bot hinzu,
@@ -316,6 +317,13 @@ export const createAuthRouter = (publicDir: string, basePath: string) => {
 				return;
 			}
 			const login = owner.login.toLowerCase();
+
+			const block = await getUserBlock({ login, twitchId: owner.user_id });
+			if (block) {
+				console.log(`[web] Gesperrter User abgewiesen: ${login} (${pending.type})`);
+				res.status(403).send(page("Access denied.", text(`Reason: ${block.reason ?? "no reason given"}`)));
+				return;
+			}
 
 			if (pending.type === "stats_stream") {
 				const file = path.resolve(import.meta.dirname, "..", "stats-stream-token.json");

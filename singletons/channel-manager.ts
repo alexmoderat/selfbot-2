@@ -2,6 +2,7 @@ import type { Channel, ChannelMode } from "../classes/channel.ts";
 import type { TwitchPlatform } from "../platforms/twitch.ts";
 import { fetchModeratedChannels, fetchTwitchUser } from "../platforms/twitch-utils.ts";
 import { pubsub } from "./pubsub.ts";
+import { getUserBlock, isBlockedUser } from "./blocked-users.ts";
 
 // Channels betreten und verlassen, aus sb-v2s singletons/channels.ts (join/part/findMissing). Im selfbot heisst
 // "betreten": Channel-Eintrag aktiv (Mode Moderator, wo der Bot moddet, sonst Write) und EventSub/PubSub abonniert.
@@ -21,13 +22,20 @@ const moderatedIds = async () => {
 export type JoinResult =
 	| { status: "joined"; channel: Channel; mode: ChannelMode; }
 	| { status: "already"; channel: Channel; }
-	| { status: "notfound"; };
+	| { status: "notfound"; }
+	| { status: "blocked"; reason: string | null; };
 
 export const joinByLogin = async (login: string): Promise<JoinResult> => {
 	const platform = getTwitch();
 	const user = await fetchTwitchUser(login);
 	if (!user) {
 		return { status: "notfound" };
+	}
+
+	// Channel eines gesperrten Users: weder per join noch per Website oder auto-join
+	const block = await getUserBlock({ login: user.login, twitchId: user.id });
+	if (block) {
+		return { status: "blocked", reason: block.reason };
 	}
 
 	let channel = sb.Channel.getBySpecificId(user.id, platform) ?? sb.Channel.get(user.login, platform);
@@ -144,6 +152,10 @@ export const findMissing = async () => {
 
 	const missing: { id: string; login: string; }[] = [];
 	for (const item of list) {
+		if (await isBlockedUser({ login: item.login, twitchId: item.id })) {
+			continue;
+		}
+
 		const channel = sb.Channel.getBySpecificId(item.id, platform);
 		if (!channel) {
 			missing.push(item);

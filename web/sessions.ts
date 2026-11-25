@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
+import { isBlockedUser } from "../singletons/blocked-users.ts";
 
 // Dashboard-Sitzungen (Cookie sbsession, 7 Tage), aus sb-v2s sessions-maria
 // 90 statt 7 Tage: einmal anmelden soll reichen (ninou2, 27.10.2026)
@@ -48,7 +49,7 @@ export const getSession = async (token: string): Promise<WebSession | null> => {
 		.where("Token = %s", token)
 		.single()
 	);
-	if (!row || Number(row.Expires) < Date.now()) {
+	if (!row || Number(row.Expires) < Date.now() || await isBlockedUser({ login: row.Username, twitchId: row.User_ID })) {
 		return null;
 	}
 	return { username: row.Username, userId: row.User_ID, channel: row.Channel, displayName: row.Display_Name };
@@ -76,7 +77,7 @@ export const getLogin = async (token: string): Promise<WebLogin | null> => {
 		.where("Token = %s", token)
 		.single()
 	);
-	if (!row || Number(row.Expires) < Date.now()) {
+	if (!row || Number(row.Expires) < Date.now() || await isBlockedUser({ login: row.Username, twitchId: row.User_ID })) {
 		return null;
 	}
 	return { username: row.Username, userId: row.User_ID, displayName: row.Display_Name };

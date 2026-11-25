@@ -46,6 +46,9 @@ export default declare({
 			if (result.status === "notfound") {
 				return { reply: `@${display}, join failed for #${target}: channel not found.` };
 			}
+			else if (result.status === "blocked") {
+				return { reply: `@${display}, join failed for #${target}: this channel is blocked${(result.reason) ? ` (${result.reason})` : ""}.` };
+			}
 			else if (result.status === "already") {
 				return { reply: `@${display}, already in #${result.channel.Name}` };
 			}
