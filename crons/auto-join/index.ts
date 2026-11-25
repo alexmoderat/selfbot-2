@@ -7,6 +7,8 @@ import { findMissing, joinByLogin, syncModeratorModes } from "../../singletons/c
  * Danach den Mode der aktiven Channels an den Mod-Status anpassen (gemoddet -> Moderator, entmoddet -> Write).
  */
 const MAX_PER_CYCLE = 25; // Rate-Limit schonen
+const HEARTBEAT_MS = 30 * 60_000;
+let lastHeartbeat = 0;
 
 export default defineCron({
 	name: "auto-join",
@@ -16,6 +18,11 @@ export default defineCron({
 		const missing = await findMissing();
 		if (!missing) {
 			console.warn("[auto-join] Mod-Liste von Twitch nicht erhalten");
+		}
+		else if (missing.length === 0 && Date.now() - lastHeartbeat > HEARTBEAT_MS) {
+			// Lebenszeichen, damit ein stiller Cron im Log von einem kaputten zu unterscheiden ist
+			lastHeartbeat = Date.now();
+			console.log("[auto-join] laeuft, keine fehlenden Mod-Channels");
 		}
 
 		if (missing && missing.length > 0) {
