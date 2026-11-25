@@ -1,4 +1,5 @@
 import { declare } from "../../classes/command.ts";
+import { canJoinOrPart } from "../../utils/join-access.ts";
 
 /**
  * Channel betreten oder verlassen, aus sb-v2. part merkt sich den Grund "manual", damit auto-join den Channel nicht
@@ -20,6 +21,11 @@ export default declare({
 		const target = (targetRaw ?? ((isPart) ? context.channel?.Name : null))?.replace(/^#+/, "").toLowerCase();
 		if (!target) {
 			return { reply: `@${display}, Usage: ${context.usedPrefix}${context.invocation} <channel>` };
+		}
+
+		const { administrator } = await context.getUserPermissions();
+		if (!canJoinOrPart(context.user.Name, target, administrator)) {
+			return { reply: `@${display}, you can only ${(isPart) ? "part" : "join"} your own channel.` };
 		}
 
 		if (isPart) {
