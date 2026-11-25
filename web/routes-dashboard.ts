@@ -20,6 +20,7 @@ import { loadOtherBotCommands, type ListedCommand } from "../utils/command-listi
 import { query as utilityQuery } from "../utils/utility-db.ts";
 import { isGeneralCommand } from "../utils/general-commands.ts";
 import { prefixProblem } from "../utils/invocation.ts";
+import { blockChanges, isChannelBlock } from "../utils/channel-block.ts";
 
 /**
  * Dashboard-API aus sb-v2s auth-server.ts (/api/me, /api/admin/*, /api/banphrases, /api/commands, /api/settings/*,
@@ -52,19 +53,18 @@ const issuer = async (req: SessionRequest) => (await sb.User.getOrCreate(req.ses
 
 /* ---------- Commands an/aus per Filter ---------- */
 
-const channelBlock = (channel: Channel) => [...Filter.data.values()].find(i => i.Type === "Blacklist" && i.Channel === channel.ID
-	&& i.Command === null && i.User_Alias === null && i.Invocation === null && i.Platform === null);
 const ownLevel = (command: { Flags: readonly string[]; }): CommandLevel => (command.Flags.includes("mod")) ? "mod" : "everyone";
-const commandBlock = (channel: Channel, command: string) => [...Filter.data.values()].find(i => i.Type === "Blacklist" && i.Channel === channel.ID
+
+const channelBlocks = (channel: Channel) => [...Filter.data.values()].filter(i => isChannelBlock(i, { ID: channel.ID, platformId: channel.Platform.ID }));
+const commandBlocks = (channel: Channel, command: string) => [...Filter.data.values()].filter(i => i.Type === "Blacklist" && i.Channel === channel.ID
 	&& i.Command === command && i.User_Alias === null && i.Invocation === null);
 
-const setBlock = async (existing: Filter | undefined, wanted: boolean, create: () => Promise<unknown>) => {
-	if (existing) {
-		if (existing.Active !== wanted) {
-			await existing.toggle();
-		}
+const setBlock = async (existing: Filter[], wanted: boolean, create: () => Promise<unknown>) => {
+	const changes = blockChanges(existing, wanted);
+	for (const filter of changes.toggle) {
+		await filter.toggle();
 	}
-	else if (wanted) {
+	if (changes.create) {
 		await create();
 	}
 };
@@ -73,7 +73,7 @@ const channelSettings = async (channel: Channel) => ({
 	// Eigener Prefix des Channels (ninou2, 24.11.2026: "alex can the prefix be set from the website?"), sonst der Bot-Prefix
 	prefix: await sb.Command.getPrefix(channel),
 	defaultPrefix: sb.Command.prefix,
-	commandsAllowed: !channelBlock(channel)?.Active,
+	commandsAllowed: !channelBlocks(channel).some(i => i.Active),
 	moderation: ((await channel.getDataProperty("autobanDisabled")) === true) ? "disabled" : "automatic",
 	crossban: (await channel.getDataProperty("crossbanOptIn")) === true,
 	// !add/!remove (7tv) nur fuer den Streamer - wie "7tv access streamer|mods" (ninou2, 29.10.2026: auch im Dashboard)
@@ -100,7 +100,7 @@ const applyChannelSettings = async (req: Req, channel: Channel) => {
 	}
 	if (typeof commandsAllowed === "boolean") {
 		const by = await issuer(req);
-		await setBlock(channelBlock(channel), !commandsAllowed, () => Filter.create({ Channel: channel.ID, Type: "Blacklist", Response: "None", Issued_By: by }));
+		await setBlock(channelBlocks(channel), !commandsAllowed, () => Filter.create({ Channel: channel.ID, Type: "Blacklist", Response: "None", Issued_By: by }));
 	}
 	if (moderation === "disabled" || moderation === "automatic") {
 		await setAutobanSwitch(channel, "autobanDisabled", moderation === "disabled", (req as SessionRequest).sess?.username ?? "dashboard", "dashboard");
@@ -631,7 +631,7 @@ export const createDashboardRouter = () => {
 				permission: i.permission,
 				// ninou2, 29.10.2026: Rechte-Stufe je Command, wie "perm <command> everyone|mods|streamer"
 				level: effectiveLevel(ownLevel(i), levels[i.Name]),
-				disabled: Boolean(commandBlock(channel, i.Name)?.Active),
+				disabled: commandBlocks(channel, i.Name).some(f => f.Active),
 				external: false
 			}))
 			// Commands, die nur der utility-bot kann: mit Zahlen, aber ohne Level/An-Aus (die steuert der selfbot nicht)
@@ -678,7 +678,7 @@ export const createDashboardRouter = () => {
 		}
 		const disabled = Boolean(req.body.disabled);
 		const by = await issuer(req);
-		await setBlock(commandBlock(channel, command.Name), disabled, () => Filter.create({ Channel: channel.ID, Command: command.Name, Type: "Blacklist", Response: "None", Issued_By: by }));
+		await setBlock(commandBlocks(channel, command.Name), disabled, () => Filter.create({ Channel: channel.ID, Command: command.Name, Type: "Blacklist", Response: "None", Issued_By: by }));
 		res.json({ name: command.Name, disabled });
 	}));
 
