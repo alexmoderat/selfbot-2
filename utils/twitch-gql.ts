@@ -448,3 +448,42 @@ export const getChannelPointsBalance = async (channelLogin: string): Promise<num
 	const balance = response?.body[0]?.data?.community?.channel?.self?.communityPoints?.balance;
 	return (typeof balance === "number") ? balance : null;
 };
+
+const CHANNELS_WITH_ROLE_HASH = "46f9085d9c6295dc9ba6c7db1c61355c9c2ed6380048fc4e3d1f8fb3470f186b";
+const MY_EDITABLE_CHANNELS_HASH = "41f21b92feac17acf29ccb9ee01e07308f229ede3893a4f34439c755496dc821";
+
+export type RoleChannels = { userId: string; logins: string[]; hasNextPage: boolean; };
+type RoleConnection = { edges?: ({ node?: { login?: string; } | null; } | null)[]; pageInfo?: { hasNextPage?: boolean; }; };
+
+const toRoleChannels = (userId: unknown, connection: RoleConnection | undefined): RoleChannels | null => (
+	(Array.isArray(connection?.edges))
+		? {
+			userId: String(userId),
+			logins: connection.edges.map(i => i?.node?.login).filter((i): i is string => Boolean(i)),
+			hasNextPage: Boolean(connection.pageInfo?.hasNextPage)
+		}
+		: null
+);
+
+/**
+ * Channels, in denen der Web-Token-Account eine Rolle hat (Dashboard "My Assigned Roles"; roleId z. B. "lead_mod").
+ * Die Abfrage gilt immer fuer den Token-Besitzer, nicht fuer andere User.
+ */
+export const getChannelsWithRole = async (roleId = "lead_mod") => {
+	const data = await gqlAuth<{ currentUser?: { id: string; channelsWithRole?: RoleConnection; }; }>({
+		operationName: "ChannelsWithRole",
+		variables: { roleId },
+		extensions: { persistedQuery: { version: 1, sha256Hash: CHANNELS_WITH_ROLE_HASH } }
+	});
+	return toRoleChannels(data.currentUser?.id, data.currentUser?.channelsWithRole);
+};
+
+/** Channels, in denen der Web-Token-Account Editor ist */
+export const getEditableChannels = async () => {
+	const data = await gqlAuth<{ currentUser?: { id: string; editableChannels?: RoleConnection; }; }>({
+		operationName: "MyEditableChannels",
+		variables: {},
+		extensions: { persistedQuery: { version: 1, sha256Hash: MY_EDITABLE_CHANNELS_HASH } }
+	});
+	return toRoleChannels(data.currentUser?.id, data.currentUser?.editableChannels);
+};

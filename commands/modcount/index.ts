@@ -1,27 +1,17 @@
 import { declare } from "../../classes/command.ts";
 import { fetchModeratedChannels } from "../../platforms/twitch-utils.ts";
-import { uploadToHaste } from "../../utils/haste.ts";
+import { uploadList } from "../../utils/haste.ts";
 import { fetchUserRoleList } from "../../utils/roles-tv.ts";
-import { getModSinceMany, sortBySince } from "../../utils/mod-since.ts";
+import { getChannelsWithRole, getEditableChannels, type RoleChannels } from "../../utils/twitch-gql.ts";
 
 /**
  * In wie vielen Channels ein User Mod ist, aus sb-v2: fuer den Bot selbst ueber Helix moderation/channels, fuer alle
  * anderen ueber roles.tv (ohne Autorisierung - alexmoderat, 29.09.2026: "wir brauchen doch dafuer kein token").
  * sb-v2 las fuer den Bot den moderated_channels_cache des Auto-Join-Crons; den gibt es hier nicht, also live.
- * Jeder Channel bekommt "since" (Datum der Mod-Vergabe, ninou2, 06.11.2026), aelteste zuerst; bei sehr vielen
- * Channels nur die ersten DATED_MAX, damit ein Aufruf nicht tausende GQL-Abfragen ausloest.
+ * Link-Inhalt: einfache Namensliste, alphabetisch (alexmoderat, 11.11.2026: das "since" je Channel - ninou2, 06.11.2026 -
+ * "interessiert niemanden"; kostete pro Aufruf hunderte GQL-Abfragen und war fuer den Paste-Server zu gross).
  */
-const DATED_MAX = 300;
-
-const withSince = async <T extends { login: string; }>(rows: readonly T[], mod: string) => {
-	if (rows.length > DATED_MAX) {
-		return { rows: rows.map(i => ({ ...i, since: null as string | null })), dated: false };
-	}
-
-	const since = await getModSinceMany(rows.map(i => i.login), mod);
-	const dated = rows.map(i => ({ ...i, since: since.get(i.login)?.slice(0, 10) ?? null }));
-	return { rows: sortBySince(dated), dated: true };
-};
+const sortedLogins = (logins: readonly string[]) => [...new Set(logins)].sort((a, b) => a.localeCompare(b));
 
 export default declare({
 	Name: "modcount",
@@ -44,19 +34,38 @@ export default declare({
 				return { reply: `@${display}, couldn't get the moderated channels from Twitch right now.` };
 			}
 
-			const { rows: json } = await withSince(channels.map(i => ({ broadcasterId: i.id, login: i.login, name: i.login })), self);
-			const url = await uploadToHaste(JSON.stringify({ user: self, count: json.length, channels: json }, null, 2));
-			return { reply: `@${display}, ${self} mods in ${json.length} channels: ${url}` };
+			const logins = sortedLogins(channels.map(i => i.login));
+			const url = await uploadList(`${self} — moderated channels`, logins);
+			// Lead-Mod- und Editor-Kanaele (alexmoderat, 16.11.2026: "mach den leadmod cmd, kannst an ml dranhaengen",
+			// "kriegt man auch die editor Anzahl"); nur wenn der Web-Token zum Bot-Account gehoert
+			const [lead, editor] = await Promise.all([
+				getChannelsWithRole("lead_mod").catch(() => null),
+				getEditableChannels().catch(() => null)
+			]);
+
+			const parts = [];
+			const roles: [string, RoleChannels | null][] = [["Lead Mod", lead], ["Editor", editor]];
+			for (const [label, info] of roles) {
+				if (info && info.userId === String(twitch.selfId)) {
+					const listUrl = (info.logins.length > 0)
+						? await uploadList(`${self} — ${label.toLowerCase()} channels`, sortedLogins(info.logins))
+						: null;
+					parts.push(`${label} in ${info.logins.length}${(info.hasNextPage) ? "+" : ""}${(listUrl) ? `: ${listUrl}` : ""}`);
+				}
+			}
+
+			const extra = (parts.length > 0) ? ` | ${parts.join(" | ")}` : "";
+			return { reply: `@${display}, ${self} mods in ${logins.length} channels: ${url}${extra}` };
 		}
 
 		const tv = await fetchUserRoleList(target, "moderators").catch(() => null);
 		if (!tv) {
-			return { reply: `@${display}, couldn't get mod data for ${target} (roles.tv unavailable or unknown user).` };
+			// StreamDatabase gibt die Liste nur eingeloggten Nutzern per API heraus, also auf die Seite verlinken
+			return { reply: `https://streamdatabase.com/twitch/moderated-channels/${encodeURIComponent(target)}` };
 		}
 
 		// total ist roles.tvs Zahl; die Liste kann ein paar Eintraege kuerzer sein (sb-v2: 204 gegen 202)
-		const { rows: json, dated } = await withSince(tv.entries.map(i => ({ login: i.login, name: i.displayName ?? i.login })), target);
-		const url = await uploadToHaste(JSON.stringify({ user: target, source: "roles.tv", count: tv.total, listed: json.length, ...((dated) ? {} : { note: `no dates above ${DATED_MAX} channels` }), channels: json }, null, 2));
+		const url = await uploadList(`${target} — moderated channels (via roles.tv)`, sortedLogins(tv.entries.map(i => i.login)));
 		return { reply: `@${display}, ${target} mods in ${tv.total} channels (via roles.tv): ${url}` };
 	},
 	Dynamic_Description: null

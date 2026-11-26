@@ -7,7 +7,7 @@ const CLIPZY_VIEW = "https://clipzy.org/haste";
 /** Eigener Haste-Server (nginx -> 127.0.0.1:7777), groessere Schrift als clipzy (ninou2, 20.09.2026) */
 const OWN_BASE = "https://paste.alexmoderat.eu";
 
-export const uploadToHaste = async (text: string, options: { raw?: boolean; } = {}): Promise<string> => {
+const uploadToClipzy = async (text: string, options: { raw?: boolean; } = {}): Promise<string> => {
 	const response = await core.Got.get("Global")<{ id?: string; }>({
 		method: "POST",
 		url: CLIPZY_ENDPOINT,
@@ -23,8 +23,11 @@ export const uploadToHaste = async (text: string, options: { raw?: boolean; } = 
 	return (options.raw) ? `${CLIPZY_VIEW}/raw/${id}` : `${CLIPZY_VIEW}/${id}`;
 };
 
-/** hash "cmds" -> cmdlist.js auf dem eigenen Server rendert Rahmen und Trennlinien */
-export const uploadToOwnHaste = async (text: string, options: { hash?: string; } = {}): Promise<string> => {
+/**
+ * Eigener Server zuerst, clipzy nur als Rueckfall. hash "cmds" -> cmdlist.js auf dem eigenen Server rendert Rahmen und
+ * Trennlinien; raw: true -> Rohtext-Link.
+ */
+export const uploadToOwnHaste = async (text: string, options: { hash?: string; raw?: boolean; } = {}): Promise<string> => {
 	try {
 		const response = await core.Got.get("Global")<{ key?: string; }>({
 			method: "POST",
@@ -38,12 +41,16 @@ export const uploadToOwnHaste = async (text: string, options: { hash?: string; }
 			throw new SupiError({ message: "Own haste upload returned no key" });
 		}
 
-		return `${OWN_BASE}/${key}${(options.hash) ? `#${options.hash}` : ""}`;
+		return (options.raw) ? `${OWN_BASE}/raw/${key}` : `${OWN_BASE}/${key}${(options.hash) ? `#${options.hash}` : ""}`;
 	}
 	catch {
-		return await uploadToHaste(text, { raw: true });
+		return await uploadToClipzy(text, { raw: true });
 	}
 };
+
+// alexmoderat, 11.11.2026 ("sb ml" verlinkte clipzy): "Kannst du mal umstellen auf meine Seite" - alle Listen-Links
+// gehen auf paste.alexmoderat.eu
+export const uploadToHaste = uploadToOwnHaste;
 
 /** Liste mit Titelzeile und Trennlinie, wie im alten Bot einheitlich verwendet */
 export const uploadList = async (title: string, items: string[], options: { raw?: boolean; } = {}) => {
