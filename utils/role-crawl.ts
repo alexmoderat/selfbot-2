@@ -24,6 +24,15 @@ export const buildBatchQuery = (logins: readonly string[]) => {
 	return `{ ${parts.join(" ")} }`;
 };
 
+/** Abfrage ueber gespeicherte Twitch-IDs, um Umbenennungen zu finden (Aliase r0, r1 ...) */
+export const buildIdQuery = (ids: readonly string[]) => `{ ${ids.map((id, i) => `r${i}: user(id: ${JSON.stringify(id)}) { login }`).join(" ")} }`;
+
+/** Neuer Login zu einem nicht mehr gefundenen; null = ueber die ID unbekannt oder Name unveraendert */
+export const renamedTo = (oldLogin: string, user: { login?: string | null; } | null | undefined) => {
+	const login = user?.login?.toLowerCase();
+	return (login && login !== oldLogin.toLowerCase() && isLogin(login)) ? login : null;
+};
+
 export const toMembers = (edges: readonly RoleEdge[]): Member[] => edges.flatMap(edge => {
 	const login = edge?.node?.login?.toLowerCase();
 	return (login) ? [{ login, id: edge?.node?.id ?? null, grantedAt: edge?.grantedAt ?? null }] : [];
@@ -45,13 +54,13 @@ export const MAX_FAILURES = 6;
 /** Pause nach dem n-ten Fehler in Folge: 5, 10, 20, 40, 80 Minuten */
 export const backoffMs = (failures: number) => 5 * 60_000 * (2 ** (Math.max(1, failures) - 1));
 
-export type Progress = { open: number; total: number; channels: number; missing: number; entries: number; removed: number; incomplete: number; };
+export type Progress = { open: number; total: number; channels: number; missing: number; renamed: number; entries: number; removed: number; incomplete: number; };
 
 /** Eine Zeile fuer die Konsole, mit Uhrzeit (pm2-Logs haben keine); die Zaehler gelten seit dem Start */
 export const formatProgress = (p: Progress, now: Date) => {
 	const done = p.total - p.open;
 	const percent = (p.total > 0) ? (done / p.total * 100).toFixed(1) : "0.0";
-	return `[role-crawl] ${now.toISOString().slice(11, 19)} UTC · ${done}/${p.total} Channels (${percent} %) · seit Start: ${p.channels} gelesen, ${p.missing} nicht gefunden, ${p.entries} Mods/VIPs, ${p.removed} entfernt, ${p.incomplete} unvollstaendig`;
+	return `[role-crawl] ${now.toISOString().slice(11, 19)} UTC · ${done}/${p.total} Channels (${percent} %) · seit Start: ${p.channels} gelesen, ${p.missing} nicht gefunden, ${p.renamed} umbenannt, ${p.entries} Mods/VIPs, ${p.removed} entfernt, ${p.incomplete} unvollstaendig`;
 };
 
 const MAX_NAMES = 10;

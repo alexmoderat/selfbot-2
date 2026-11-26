@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { backoffMs, buildBatchQuery, formatMissing, formatProgress, formatRole, isLogin, isRejection, nextCursor, toMembers } from "../utils/role-crawl.ts";
+import { backoffMs, buildBatchQuery, buildIdQuery, renamedTo, formatMissing, formatProgress, formatRole, isLogin, isRejection, nextCursor, toMembers } from "../utils/role-crawl.ts";
 
 describe("role-crawl", () => {
 	it("baut eine Abfrage mit Alias je Channel", () => {
@@ -14,6 +14,13 @@ describe("role-crawl", () => {
 		assert.equal(nextCursor({ edges: [{ cursor: "x" }], pageInfo: { hasNextPage: false } }), undefined);
 		assert.equal(nextCursor({ edges: [{ cursor: "x" }], pageInfo: { hasNextPage: true } }), "x");
 		assert.equal(nextCursor({ edges: [{ cursor: "" }], pageInfo: { hasNextPage: true } }), null);
+	});
+
+	it("findet Umbenennungen ueber die ID", () => {
+		assert.match(buildIdQuery(["1", "2"]), /r1: user\(id: "2"\) \{ login \}/);
+		assert.equal(renamedTo("alt", { login: "Neu" }), "neu");
+		assert.equal(renamedTo("alt", { login: "alt" }), null);
+		assert.equal(renamedTo("alt", null), null);
 	});
 
 	it("liest Mitglieder und laesst Eintraege ohne Login weg", () => {
@@ -39,8 +46,8 @@ describe("role-crawl", () => {
 
 	it("formatiert den Fortschritt", () => {
 		assert.equal(
-			formatProgress({ open: 750, total: 1000, channels: 40, missing: 210, entries: 900, removed: 3, incomplete: 0 }, new Date("2026-11-26T15:04:05Z")),
-			"[role-crawl] 15:04:05 UTC · 250/1000 Channels (25.0 %) · seit Start: 40 gelesen, 210 nicht gefunden, 900 Mods/VIPs, 3 entfernt, 0 unvollstaendig"
+			formatProgress({ open: 750, total: 1000, channels: 40, missing: 210, renamed: 5, entries: 900, removed: 3, incomplete: 0 }, new Date("2026-11-26T15:04:05Z")),
+			"[role-crawl] 15:04:05 UTC · 250/1000 Channels (25.0 %) · seit Start: 40 gelesen, 210 nicht gefunden, 5 umbenannt, 900 Mods/VIPs, 3 entfernt, 0 unvollstaendig"
 		);
 	});
 });

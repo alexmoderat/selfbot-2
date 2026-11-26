@@ -4,6 +4,11 @@ import { SupiError } from "supi-core";
 // Web-Session-Token von alexmoderat (TWITCH_WEB_TOKEN) fuer Felder/Mutationen, die anonym nicht gehen.
 
 export const GQL_PUBLIC_CLIENT_ID = "kimne78kx3ncx6brgo4mv6wki5h1ko";
+/**
+ * Client-ID des Rollen-Crawlers (w77hxhx, 01.10.2026): mit einem eigenen Token aus dem Device-Login (yarn crawl-login)
+ * ohne Integrity-Check. Mit der Web-ID scheitert dort jede zweite Listenseite ("failed integrity check", 26.11.2026).
+ */
+export const GQL_CRAWL_CLIENT_ID = "ue6666qo983tsx6so1t0vnawi233wa";
 const GQL_URL = "https://gql.twitch.tv/gql";
 
 type GqlResponse<T> = { data?: T | null; errors?: { message?: string; }[]; };
@@ -20,17 +25,17 @@ export const gqlPublic = async <T = Record<string, unknown>>(query: string): Pro
 	return response.body.data ?? null;
 };
 
-/** Mit Web-Token, Antwort unausgewertet (Teilfehler und Statuscode sichtbar); ohne TWITCH_WEB_TOKEN Fehler */
-export const gqlAuthRaw = async <T = Record<string, unknown>>(body: Record<string, unknown>) => {
-	const token = process.env.TWITCH_WEB_TOKEN;
+/** Mit Crawler-Token, Antwort unausgewertet (Teilfehler und Statuscode sichtbar); ohne TWITCH_CRAWL_TOKEN Fehler */
+export const gqlCrawlRaw = async <T = Record<string, unknown>>(body: Record<string, unknown>) => {
+	const token = process.env.TWITCH_CRAWL_TOKEN;
 	if (!token) {
-		throw new SupiError({ message: "webToken not configured" });
+		throw new SupiError({ message: "crawlToken not configured" });
 	}
 
 	const response = await core.Got.get("Global")<{ data?: T; errors?: { message?: string; path?: (string | number)[]; }[]; }>({
 		method: "POST",
 		url: GQL_URL,
-		headers: { "Client-Id": GQL_PUBLIC_CLIENT_ID, Authorization: `OAuth ${token}` },
+		headers: { "Client-Id": GQL_CRAWL_CLIENT_ID, Authorization: `OAuth ${token}` },
 		json: body,
 		timeout: { request: 8000 }
 	});

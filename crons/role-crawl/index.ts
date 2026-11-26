@@ -1,15 +1,15 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { defineCron } from "../../classes/cron.ts";
-import { getBanStatusBatch, gqlAuthRaw } from "../../utils/twitch-gql.ts";
+import { getBanStatusBatch, gqlCrawlRaw, gqlPublic } from "../../utils/twitch-gql.ts";
 import {
-	MAX_FAILURES, ROLE_FIELDS, backoffMs, buildBatchQuery, connectionFields, formatMissing, formatProgress, formatRole, isLogin, isRejection,
+	MAX_FAILURES, ROLE_FIELDS, backoffMs, buildBatchQuery, buildIdQuery, renamedTo, connectionFields, formatMissing, formatProgress, formatRole, isLogin, isRejection,
 	nextCursor, toMembers, type CrawlUser, type Member, type Role, type RoleChange, type RoleConnection
 } from "../../utils/role-crawl.ts";
 
 /**
  * Eigener Rollen-Bestand (alexmoderat, 26.11.2026: "wieder anfangen", "Alle 27.600"): alle bekannten Channels, aelteste
  * zuerst, 10 je Abfrage und alle 10 Sekunden eine - ein Durchlauf dauert rund 8 Stunden, danach ist ein Channel erst nach
- * RECRAWL_DAYS wieder dran. Quelle ist Twitch-GQL mit dem Web-Token (Mod-Listen gibt es anonym nicht).
+ * RECRAWL_DAYS wieder dran. Quelle ist Twitch-GQL mit TWITCH_CRAWL_TOKEN (Mod-Listen gibt es anonym nicht).
  * Not-Stopp: lehnt Twitch das Token ab, steht der Crawler bis zum Neustart; andere Fehler pausieren immer laenger.
  * Ganz abschalten: "role-crawl" in config modules.crons.blacklist.
  */
@@ -25,12 +25,12 @@ let failures = 0;
 let pausedUntil = 0;
 let stopped = false;
 let ownChannelsAt = 0;
-const totals = { channels: 0, missing: 0, entries: 0, removed: 0, incomplete: 0 };
+const totals = { channels: 0, missing: 0, renamed: 0, entries: 0, removed: 0, incomplete: 0 };
 let loggedAt = 0;
 let loggedChannels = 0;
 
 const logProgress = async () => {
-	const done = totals.channels + totals.missing;
+	const done = totals.channels + totals.missing + totals.renamed;
 	if (done === loggedChannels || Date.now() - loggedAt < LOG_EVERY_MS) {
 		return;
 	}
@@ -61,7 +61,7 @@ class CrawlError extends Error {
 }
 
 const request = async <T>(query: string) => {
-	const response = await gqlAuthRaw<T>({ query });
+	const response = await gqlCrawlRaw<T>({ query });
 	const messages = response.errors.map(i => i.message ?? "GQL error");
 	// Fehler ohne Pfad gelten der ganzen Abfrage, Fehler mit Pfad nur einem Channel
 	if (response.statusCode !== 200 || !response.data || isRejection(response.statusCode, messages) || response.errors.some(i => !i.path?.length)) {
@@ -135,6 +135,36 @@ const markCrawled = (login: string, id: string | null, missing: boolean) => core
 	WHERE Login = ${quote(login)}
 `);
 
+/** Gespeicherte Mods/VIPs ziehen zum neuen Namen mit; der ist ohne Last_Crawled bald dran */
+const renameChannel = async (oldLogin: string, newLogin: string, id: string) => {
+	await core.Query.raw(`
+		INSERT INTO selfbot2_data.Role_Crawl_Channel (Login, Twitch_ID) VALUES (${quote(newLogin)}, ${quote(id)})
+		ON DUPLICATE KEY UPDATE Twitch_ID = VALUES(Twitch_ID), Last_Crawled = NULL, Missing = 0
+	`);
+	// IGNORE: was es unter dem neuen Namen schon gibt, bleibt; der Rest unter dem alten Namen ist dann doppelt
+	await core.Query.raw(`UPDATE IGNORE selfbot2_data.Role_Entry SET Channel_Login = ${quote(newLogin)} WHERE Channel_Login = ${quote(oldLogin)}`);
+	await core.Query.raw(`DELETE FROM selfbot2_data.Role_Entry WHERE Channel_Login = ${quote(oldLogin)}`);
+	await core.Query.raw(`DELETE FROM selfbot2_data.Role_Crawl_Channel WHERE Login = ${quote(oldLogin)}`);
+};
+
+/** Neue Namen nicht gefundener Channels ueber ihre ID (anonyme Abfrage); schlaegt sie fehl, gelten sie als nicht gefunden */
+const findRenamed = async (channels: readonly { login: string; id: string; }[]) => {
+	const renamed = new Map<string, string>();
+	if (channels.length === 0) {
+		return renamed;
+	}
+
+	const data = await gqlPublic<Record<string, { login?: string; } | null>>(buildIdQuery(channels.map(i => i.id))).catch(() => null);
+	for (const [index, { login }] of channels.entries()) {
+		const newLogin = renamedTo(login, data?.[`r${index}`]);
+		if (newLogin) {
+			renamed.set(login, newLogin);
+		}
+	}
+
+	return renamed;
+};
+
 /** Channels des Bots gehoeren immer dazu; neue sind ohne Last_Crawled als erste dran */
 const addOwnChannels = async () => {
 	const platform = sb.Platform.getAsserted("twitch");
@@ -146,10 +176,11 @@ const addOwnChannels = async () => {
 
 export const crawlBatch = async () => {
 	const rows = await core.Query.raw(`
-		SELECT Login FROM selfbot2_data.Role_Crawl_Channel
+		SELECT Login, Twitch_ID FROM selfbot2_data.Role_Crawl_Channel
 		WHERE Last_Crawled IS NULL OR Last_Crawled < UTC_TIMESTAMP(3) - INTERVAL ${RECRAWL_DAYS} DAY
 		ORDER BY Last_Crawled ASC LIMIT ${BATCH_SIZE}
-	`) as { Login: string; }[];
+	`) as { Login: string; Twitch_ID: string | null; }[];
+	const ids = new Map(rows.map(i => [i.Login, i.Twitch_ID]));
 
 	const logins: string[] = [];
 	for (const { Login } of rows) {
@@ -173,9 +204,9 @@ export const crawlBatch = async () => {
 		const user = data[alias];
 		if (!user) {
 			// Mit Fehler zu diesem Channel ist unklar, ob es ihn gibt - dann nicht als verschwunden markieren
-			await markCrawled(login, null, !failed.has(alias));
-			totals.missing++;
 			if (failed.has(alias)) {
+				await markCrawled(login, null, false);
+				totals.missing++;
 				console.log(`[role-crawl] #${login}: Fehler bei Twitch, spaeter wieder`);
 			}
 			else {
@@ -201,10 +232,23 @@ export const crawlBatch = async () => {
 		totals.channels++;
 	}
 
-	if (missing.length > 0) {
+	const renamed = await findRenamed(missing.flatMap(login => {
+		const id = ids.get(login);
+		return (id && /^\d+$/.test(id)) ? [{ login, id }] : [];
+	}));
+	for (const [login, newLogin] of renamed) {
+		await renameChannel(login, newLogin, ids.get(login) as string);
+		totals.renamed++;
+		console.log(`[role-crawl] #${login}: umbenannt in #${newLogin}`);
+	}
+
+	const gone = missing.filter(i => !renamed.has(i));
+	if (gone.length > 0) {
 		// Sperrgrund nur fuer die Ausgabe (anonyme Abfrage); schlaegt sie fehl, laeuft der Crawl trotzdem weiter
-		const status = await getBanStatusBatch(missing).catch(() => null);
-		for (const login of missing) {
+		const status = await getBanStatusBatch(gone).catch(() => null);
+		for (const login of gone) {
+			await markCrawled(login, null, true);
+			totals.missing++;
 			console.log(`[role-crawl] #${login}: ${formatMissing(status?.get(login))}`);
 		}
 	}
@@ -217,7 +261,7 @@ export default defineCron({
 	expression: "*/10 * * * * *",
 	description: "Crawls the moderator and VIP lists of all known channels from Twitch, oldest first.",
 	code: async function roleCrawl () {
-		if (stopped || Date.now() < pausedUntil || !process.env.TWITCH_WEB_TOKEN) {
+		if (stopped || Date.now() < pausedUntil || !process.env.TWITCH_CRAWL_TOKEN) {
 			return;
 		}
 
