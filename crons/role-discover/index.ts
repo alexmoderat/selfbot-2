@@ -2,15 +2,14 @@ import { defineCron } from "../../classes/cron.ts";
 import { pickNewChannels, type LiveStream } from "../../utils/role-crawl.ts";
 
 /**
- * Neue Channels fuer den Rollen-Crawler aus den deutschen Live-Streams (alexmoderat, 26.11.2026: "brauchen eigentlich
- * mehr channels"). Ungelesene sind im Crawler zuerst dran, deshalb wird nur bis MAX_UNREAD aufgefuellt (hoechstens
+ * Neue Channels fuer den Rollen-Crawler aus den Live-Streams aller Sprachen (alexmoderat, 26.11.2026: "brauchen
+ * eigentlich mehr channels"). Ungelesene sind im Crawler zuerst dran, deshalb wird nur bis MAX_UNREAD aufgefuellt (hoechstens
  * rund 21.600 am Tag) - so bleibt Zeit zum Auffrischen. Steht der Crawler, kommt nichts nach.
  * Ganz abschalten: "role-discover" in config modules.crons.blacklist.
  */
-const LANGUAGE = "de";
 const MAX_UNREAD = 150;
 /** Je Lauf, 100 Streams pro Seite (nach Zuschauern sortiert) */
-const MAX_PAGES = 60;
+const MAX_PAGES = 200;
 
 type StreamPage = { data?: LiveStream[]; pagination?: { cursor?: string; }; };
 
@@ -40,7 +39,7 @@ export const discoverChannels = async () => {
 	for (let page = 0; page < MAX_PAGES && room > 0; page++) {
 		const response = await core.Got.get("Helix")<StreamPage>({
 			url: "streams",
-			searchParams: { language: LANGUAGE, first: "100", ...((after) ? { after } : {}) }
+			searchParams: { first: "100", ...((after) ? { after } : {}) }
 		});
 		if (!response.ok) {
 			console.warn(`[role-discover] Helix antwortet mit HTTP ${response.statusCode}`);
@@ -71,7 +70,7 @@ export const discoverChannels = async () => {
 export default defineCron({
 	name: "role-discover",
 	expression: "0 */10 * * * *",
-	description: "Adds unknown channels from German live streams to the role crawler queue.",
+	description: "Adds unknown channels from live streams to the role crawler queue.",
 	code: async function roleDiscover () {
 		if (!process.env.TWITCH_CRAWL_TOKEN) {
 			return;
@@ -79,7 +78,7 @@ export default defineCron({
 
 		const added = await discoverChannels();
 		if (added > 0) {
-			console.log(`[role-discover] ${added} neue Channels aus deutschen Live-Streams in der Warteschlange`);
+			console.log(`[role-discover] ${added} neue Channels aus Live-Streams in der Warteschlange`);
 		}
 	}
 });
