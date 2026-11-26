@@ -11,7 +11,8 @@ import { fetchRoleGrant } from "./mod-since.ts";
 
 const BASE = "https://roles.tv/api";
 const PER_PAGE = 100;
-const MAX_PAGES = 100; // = 10.000 Eintraege
+// = 30.000 Eintraege (potatbotat lag am 26.11.2026 bei 8912); als Namensliste noch unter dem 400.000-Zeichen-Limit des Paste-Servers
+const MAX_PAGES = 300;
 const TIMEOUT_MS = 10_000;
 
 export type TvRole = "moderators" | "vips";
