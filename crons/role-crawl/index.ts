@@ -8,7 +8,7 @@ import {
 
 /**
  * Eigener Rollen-Bestand (alexmoderat, 26.11.2026: "wieder anfangen", "Alle 27.600"): alle bekannten Channels, aelteste
- * zuerst, 10 je Abfrage und alle 10 Sekunden eine - ein Durchlauf dauert rund 8 Stunden, danach ist ein Channel erst nach
+ * zuerst, 10 je Abfrage und alle 5 Sekunden eine - bei 28.000 Channels rund 4 Stunden, danach ist ein Channel erst nach
  * RECRAWL_DAYS wieder dran. Quelle ist Twitch-GQL mit TWITCH_CRAWL_TOKEN (Mod-Listen gibt es anonym nicht).
  * Not-Stopp: lehnt Twitch das Token ab, steht der Crawler bis zum Neustart; andere Fehler pausieren immer laenger.
  * Ganz abschalten: "role-crawl" in config modules.crons.blacklist.
@@ -258,7 +258,7 @@ export const crawlBatch = async () => {
 
 export default defineCron({
 	name: "role-crawl",
-	expression: "*/10 * * * * *",
+	expression: "*/5 * * * * *",
 	description: "Crawls the moderator and VIP lists of all known channels from Twitch, oldest first.",
 	code: async function roleCrawl () {
 		if (stopped || Date.now() < pausedUntil || !process.env.TWITCH_CRAWL_TOKEN) {
