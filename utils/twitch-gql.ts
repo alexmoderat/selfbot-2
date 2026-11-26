@@ -20,6 +20,24 @@ export const gqlPublic = async <T = Record<string, unknown>>(query: string): Pro
 	return response.body.data ?? null;
 };
 
+/** Mit Web-Token, Antwort unausgewertet (Teilfehler und Statuscode sichtbar); ohne TWITCH_WEB_TOKEN Fehler */
+export const gqlAuthRaw = async <T = Record<string, unknown>>(body: Record<string, unknown>) => {
+	const token = process.env.TWITCH_WEB_TOKEN;
+	if (!token) {
+		throw new SupiError({ message: "webToken not configured" });
+	}
+
+	const response = await core.Got.get("Global")<{ data?: T; errors?: { message?: string; path?: (string | number)[]; }[]; }>({
+		method: "POST",
+		url: GQL_URL,
+		headers: { "Client-Id": GQL_PUBLIC_CLIENT_ID, Authorization: `OAuth ${token}` },
+		json: body,
+		timeout: { request: 8000 }
+	});
+
+	return { statusCode: response.statusCode, data: response.body.data, errors: response.body.errors ?? [] };
+};
+
 /** Mit Web-Token; ohne TWITCH_WEB_TOKEN Fehler, GQL-Fehler werden geworfen (ein 200 ist kein Erfolg) */
 export const gqlAuth = async <T = Record<string, unknown>>(body: Record<string, unknown>): Promise<T> => {
 	const token = process.env.TWITCH_WEB_TOKEN;

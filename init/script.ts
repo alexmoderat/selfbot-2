@@ -61,7 +61,9 @@ const DEFINITIONS = [
 	"selfbot2_data/tables/Watchtime",
 	"selfbot2_data/tables/Event_Subscription",
 	"selfbot2_data/tables/Justlog_Extra",
-	"selfbot2_data/tables/User_Token"
+	"selfbot2_data/tables/User_Token",
+	"selfbot2_data/tables/Role_Crawl_Channel",
+	"selfbot2_data/tables/Role_Entry"
 ] as const;
 
 const { MARIA_USER, MARIA_PASSWORD, MARIA_HOST } = process.env;
