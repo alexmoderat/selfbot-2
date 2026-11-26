@@ -112,11 +112,20 @@ export const loadOtherBotCommands = (dir: string): ListedCommand[] => {
 };
 
 let utilityInvocations: Set<string> | null = null;
-/** Namen und Aliase der "!"-Commands des utility-bots (sb-v2-Code), einmal gelesen; vstop (+ vsalltop, vstopall) ist dort utility-only */
-export const getUtilityInvocations = (dir: string | null) => {
+/**
+ * Namen und Aliase der "!"-Commands, die in den utility-Channels der utility-Bot beantwortet, einmal gelesen.
+ * Mit `explicit` (config values.utilityCommands, Namen und Aliase von utility-next) genau diese Liste; ohne die Commands des alten
+ * utility-bots aus `dir` (sb-v2-Code), dort ist vstop (+ vsalltop, vstopall) utility-only.
+ */
+export const getUtilityInvocations = (dir: string | null, explicit: readonly string[] = []) => {
 	if (!utilityInvocations) {
-		const list = (dir) ? loadOtherBotCommands(dir) : [];
-		utilityInvocations = new Set(["vstop", "vsalltop", "vstopall", ...list.flatMap(i => [i.Name, ...i.Aliases].map(name => name.toLowerCase()))]);
+		if (explicit.length > 0) {
+			utilityInvocations = new Set(explicit.map(name => name.toLowerCase()));
+		}
+		else {
+			const list = (dir) ? loadOtherBotCommands(dir) : [];
+			utilityInvocations = new Set(["vstop", "vsalltop", "vstopall", ...list.flatMap(i => [i.Name, ...i.Aliases].map(name => name.toLowerCase()))]);
+		}
 	}
 	return utilityInvocations;
 };

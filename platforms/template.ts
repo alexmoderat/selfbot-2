@@ -63,7 +63,7 @@ export abstract class Platform<T extends PlatformConfig = PlatformConfig> {
 	 */
 	async handleCommand (request: CommandRequest): Promise<boolean> {
 		const { Command } = await import("../classes/command.ts");
-		const { ALT_PREFIX, parseInvocation } = await import("../utils/invocation.ts");
+		const { ALT_PREFIX, isAltPrefixFullCommand, isAltPrefixOwnedElsewhere, parseInvocation } = await import("../utils/invocation.ts");
 
 		const prefix = await Command.getPrefix(request.channel);
 		const isNoPrefix = (invocation: string) => Boolean(Command.get(invocation)?.Flags.includes("no-prefix"));
@@ -85,6 +85,19 @@ export abstract class Platform<T extends PlatformConfig = PlatformConfig> {
 		let custom = null;
 		if (request.channel && (parsed.altOnly || !Command.get(parsed.invocation))) {
 			custom = await sb.modules.customCommands.resolve(request.channel, parsed.invocation).catch(() => null);
+		}
+		// utility-Channels: Commands des utility-bots beantwortet nur er, alle anderen "!"-Aufrufe der selfbot wie "sb ..."
+		if (request.channel) {
+			const { getConfig } = await import("../config.ts");
+			const { getUtilityInvocations } = await import("../utils/command-listing.ts");
+			const { utilityChannels, utilityCommands, otherBotCommandsDir } = getConfig().values;
+			const utilityKnows = (invocation: string) => getUtilityInvocations(otherBotCommandsDir, utilityCommands).has(invocation);
+			if (isAltPrefixOwnedElsewhere(parsed, request.channel.Name, utilityChannels, utilityKnows)) {
+				return false;
+			}
+			if (!custom && Command.get(parsed.invocation) && isAltPrefixFullCommand(parsed, request.channel.Name, utilityChannels)) {
+				parsed.altOnly = false;
+			}
 		}
 		if (parsed.altOnly && !custom) {
 			return false;

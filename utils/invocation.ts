@@ -122,3 +122,18 @@ export const isAltPrefixOwnedElsewhere = (
 	&& utilityChannels.includes(channelName.toLowerCase())
 	&& utilityKnows(parsed.invocation)
 );
+
+/**
+ * "!" in einem utility-Channel, den der utility-bot nicht beantwortet: dort gilt "!" wie der normale Prefix fuer alle Commands
+ * (ninou2 und im_row1 tippen "!ll", "!bw", "!csi" ...), nicht nur fuer no-prefix-Commands.
+ */
+export const isAltPrefixFullCommand = (
+	parsed: Pick<ParsedInvocation, "usedPrefix" | "altOnly">,
+	channelName: string | null,
+	utilityChannels: readonly string[]
+) => (
+	parsed.usedPrefix === ALT_PREFIX
+	&& parsed.altOnly
+	&& channelName !== null
+	&& utilityChannels.includes(channelName.toLowerCase())
+);

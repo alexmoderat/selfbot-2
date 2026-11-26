@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { checkConfirmation, isAltPrefixOwnedElsewhere, isMissingRequiredArgument, parseInvocation } from "../utils/invocation.ts";
+import { checkConfirmation, isAltPrefixFullCommand, isAltPrefixOwnedElsewhere, isMissingRequiredArgument, parseInvocation } from "../utils/invocation.ts";
 
 const noPrefix = new Set(["8ball", "vod"]);
 const isNoPrefix = (name: string) => noPrefix.has(name);
@@ -68,5 +68,14 @@ describe("Bestaetigungshinweis", () => {
 	it("behaelt Parameter wie channel:", async () => {
 		const { formatParams } = await import("../classes/command.ts");
 		assert.deepEqual(formatParams({ channel: "ninou2", reason: "two words", empty: undefined }), ["channel:ninou2", "reason:\"two words\""]);
+	});
+});
+
+describe("isAltPrefixFullCommand", () => {
+	it("utility-Channel: uebrige \"!\"-Commands fuehrt der selfbot voll aus", () => {
+		const parsed = parseInvocation("!ll forsen", "sb", () => false)!;
+		assert.equal(isAltPrefixFullCommand(parsed, "ninou2", ["ninou2"]), true);
+		assert.equal(isAltPrefixFullCommand(parsed, "alexmoderat", ["ninou2"]), false);
+		assert.equal(isAltPrefixFullCommand(parsed, null, ["ninou2"]), false);
 	});
 });

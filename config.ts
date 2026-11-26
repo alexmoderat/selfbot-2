@@ -67,6 +67,8 @@ const configSchema = z.object({
 		 * der selfbot reagiert nur auf "sb" - sonst kaemen Antworten doppelt (alexmoderat, 24.10.2026)
 		 */
 		utilityChannels: z.array(z.string()).default([]),
+		/** Namen und Aliase, die dort der utility-bot beantwortet; leer = aus otherBotCommandsDir lesen */
+		utilityCommands: z.array(z.string()).default([]),
 		// Reminder-Limits wie bei Supibot
 		maxIncomingActiveReminders: z.int().positive(),
 		maxOutgoingActiveReminders: z.int().positive(),
