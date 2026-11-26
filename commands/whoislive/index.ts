@@ -10,7 +10,7 @@ import { formatListPage } from "../../utils/list-reply.ts";
  */
 const MESSAGE_LIMIT = 480;
 
-export type LiveStream = { login: string; startedAt: string; };
+export type LiveStream = { login: string; startedAt: string; viewers?: number; };
 
 /**
  * "@ninou2 [2h]" - volle Stunden, abgerundet; unter einer Stunde Minuten, "[15m]" (ninou2, 07.11.2026: "but if the
@@ -26,10 +26,13 @@ export const SEPARATOR = " // ";
 
 export const liveHead = (count: number) => (count === 1) ? "1 channel with the bot is live! :" : `${count} channels with the bot are live! :`;
 
+/** ninou2, 21.11.2026: "to add the total combine views the channels" -> "--- TOTAL Viewers : [167]" */
+export const totalViewers = (streams: readonly LiveStream[]) => ` --- TOTAL Viewers : [${streams.reduce((sum, i) => sum + (i.viewers ?? 0), 0)}]`;
+
 const fetchLiveStreams = async (ids: readonly string[]): Promise<LiveStream[]> => {
 	const result: LiveStream[] = [];
 	for (let i = 0; i < ids.length; i += 100) {
-		const response = await core.Got.get("Helix")<{ data?: { user_login: string; started_at: string; }[]; }>({
+		const response = await core.Got.get("Helix")<{ data?: { user_login: string; started_at: string; viewer_count?: number; }[]; }>({
 			url: "streams",
 			searchParams: new URLSearchParams([...ids.slice(i, i + 100).map(id => ["user_id", id]), ["first", "100"]])
 		});
@@ -37,7 +40,7 @@ const fetchLiveStreams = async (ids: readonly string[]): Promise<LiveStream[]> =
 			throw new Error(`Helix streams: ${response.statusCode}`);
 		}
 		for (const stream of response.body.data ?? []) {
-			result.push({ login: stream.user_login, startedAt: stream.started_at });
+			result.push({ login: stream.user_login, startedAt: stream.started_at, viewers: stream.viewer_count ?? 0 });
 		}
 	}
 
@@ -58,20 +61,22 @@ export default declare({
 		const twitch = sb.Platform.getAsserted("twitch") as TwitchPlatform;
 		const ids = sb.Channel.getJoinableForPlatform(twitch).map(i => i.Specific_ID).filter((i): i is string => Boolean(i));
 
-		const items = formatLiveList(await fetchLiveStreams(ids));
+		const streams = await fetchLiveStreams(ids);
+		const items = formatLiveList(streams);
 		if (items.length === 0) {
 			return { reply: `@${display}, nobody is live right now.` };
 		}
 
 		// ninou2, 07.11.2026: "12 channels with the bot are live! :"
 		const head = `@${display}, ${liveHead(items.length)} `;
-		const inline = head + items.join(SEPARATOR);
+		const total = totalViewers(streams);
+		const inline = head + items.join(SEPARATOR) + total;
 		if (inline.length <= MESSAGE_LIMIT) {
 			return { reply: inline };
 		}
 
 		try {
-			return { reply: head + await uploadToOwnHaste(formatListPage("Live channels", items)) };
+			return { reply: head + await uploadToOwnHaste(formatListPage("Live channels", items)) + total };
 		}
 		catch {
 			return { reply: `${inline.slice(0, MESSAGE_LIMIT - 1)}…` };
