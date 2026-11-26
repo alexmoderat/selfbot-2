@@ -99,3 +99,23 @@ export const formatMissing = (status: { banned: boolean; banReason: string | nul
 	const reason = status.banReason ?? "UNKNOWN";
 	return BAN_REASONS[reason] ?? `gebannt (${reason})`;
 };
+
+export type LiveStream = { user_login?: string | null; user_id?: string | null; };
+export type Candidate = { login: string; id: string | null; };
+
+/** Gueltige, noch unbekannte Channels aus Live-Streams, ohne Doppelte und hoechstens limit */
+export const pickNewChannels = (streams: readonly LiveStream[], known: ReadonlySet<string>, limit: number): Candidate[] => {
+	const picked = new Map<string, Candidate>();
+	for (const stream of streams) {
+		if (picked.size >= limit) {
+			break;
+		}
+
+		const login = stream.user_login?.toLowerCase();
+		if (login && isLogin(login) && !known.has(login)) {
+			picked.set(login, { login, id: stream.user_id ?? null });
+		}
+	}
+
+	return [...picked.values()];
+};

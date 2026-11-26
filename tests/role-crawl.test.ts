@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { backoffMs, buildBatchQuery, buildIdQuery, renamedTo, formatMissing, formatProgress, formatRole, isLogin, isRejection, nextCursor, toMembers } from "../utils/role-crawl.ts";
+import { backoffMs, buildBatchQuery, buildIdQuery, renamedTo, pickNewChannels, formatMissing, formatProgress, formatRole, isLogin, isRejection, nextCursor, toMembers } from "../utils/role-crawl.ts";
 
 describe("role-crawl", () => {
 	it("baut eine Abfrage mit Alias je Channel", () => {
@@ -21,6 +21,12 @@ describe("role-crawl", () => {
 		assert.equal(renamedTo("alt", { login: "Neu" }), "neu");
 		assert.equal(renamedTo("alt", { login: "alt" }), null);
 		assert.equal(renamedTo("alt", null), null);
+	});
+
+	it("waehlt nur neue, gueltige Channels aus Live-Streams", () => {
+		const streams = [{ user_login: "Bekannt", user_id: "1" }, { user_login: "neu", user_id: "2" }, { user_login: "neu", user_id: "2" }, { user_login: "" }, { user_login: "auch_neu" }, { user_login: "drittes" }];
+		assert.deepEqual(pickNewChannels(streams, new Set(["bekannt"]), 2), [{ login: "neu", id: "2" }, { login: "auch_neu", id: null }]);
+		assert.deepEqual(pickNewChannels(streams, new Set(), 0), []);
 	});
 
 	it("liest Mitglieder und laesst Eintraege ohne Login weg", () => {

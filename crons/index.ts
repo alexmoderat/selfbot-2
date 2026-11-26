@@ -16,6 +16,7 @@ import LiveRecordCron from "./live-record/index.ts";
 import ModLeaderboardCron from "./mod-leaderboard/index.ts";
 import NotifyResyncCron from "./notify-resync/index.ts";
 import RoleCrawlCron from "./role-crawl/index.ts";
+import RoleDiscoverCron from "./role-discover/index.ts";
 import SmartboxWatchCron from "./smartbox-watch/index.ts";
 import StreamerStreakCron from "./streamer-streak/index.ts";
 import TimersCron from "./timers/index.ts";
@@ -39,6 +40,7 @@ export const cronDefinitions: CronDefinition[] = [
 	ModLeaderboardCron,
 	NotifyResyncCron,
 	RoleCrawlCron,
+	RoleDiscoverCron,
 	SmartboxWatchCron,
 	StreamerStreakCron,
 	TimersCron,
