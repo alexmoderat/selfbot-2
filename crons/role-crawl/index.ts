@@ -1,9 +1,9 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { defineCron } from "../../classes/cron.ts";
-import { gqlAuthRaw } from "../../utils/twitch-gql.ts";
+import { getBanStatusBatch, gqlAuthRaw } from "../../utils/twitch-gql.ts";
 import {
-	MAX_FAILURES, ROLE_FIELDS, backoffMs, buildBatchQuery, connectionFields, isLogin, isRejection, nextCursor, toMembers,
-	type CrawlUser, type Member, type Role, type RoleConnection
+	MAX_FAILURES, ROLE_FIELDS, backoffMs, buildBatchQuery, connectionFields, formatMissing, formatProgress, formatRole, isLogin, isRejection,
+	nextCursor, toMembers, type CrawlUser, type Member, type Role, type RoleChange, type RoleConnection
 } from "../../utils/role-crawl.ts";
 
 /**
@@ -18,13 +18,32 @@ const RECRAWL_DAYS = 7;
 const MAX_PAGES = 100; // je Liste, = 10.000 Eintraege
 const PAGE_DELAY_MS = 1000;
 const OWN_CHANNELS_EVERY_MS = 60 * 60_000;
-const LOG_EVERY_CHANNELS = 1000;
+/** Fortschritt in der Konsole (alexmoderat, 26.11.2026: "dass ich das in der Konsole sehe") */
+const LOG_EVERY_MS = 60_000;
 
 let failures = 0;
 let pausedUntil = 0;
 let stopped = false;
 let ownChannelsAt = 0;
-const totals = { channels: 0, entries: 0, removed: 0, incomplete: 0, logged: 0 };
+const totals = { channels: 0, missing: 0, entries: 0, removed: 0, incomplete: 0 };
+let loggedAt = 0;
+let loggedChannels = 0;
+
+const logProgress = async () => {
+	const done = totals.channels + totals.missing;
+	if (done === loggedChannels || Date.now() - loggedAt < LOG_EVERY_MS) {
+		return;
+	}
+
+	loggedAt = Date.now();
+	loggedChannels = done;
+	const [{ open, total }] = await core.Query.raw(`
+		SELECT SUM(Last_Crawled IS NULL OR Last_Crawled < UTC_TIMESTAMP(3) - INTERVAL ${RECRAWL_DAYS} DAY) AS open, COUNT(*) AS total
+		FROM selfbot2_data.Role_Crawl_Channel
+	`) as { open: number | string; total: number | bigint; }[];
+
+	console.log(formatProgress({ open: Number(open), total: Number(total), ...totals }, new Date()));
+};
 
 const quote = (value: string | null) => (value === null) ? "NULL" : `'${core.Query.escapeString(value)}'`;
 const sqlDate = (value: string | null) => {
@@ -71,7 +90,20 @@ const collect = async (login: string, role: Role, first: NonNullable<RoleConnect
 	return { members, complete: cursor === undefined };
 };
 
-const store = async (channel: string, role: Role, members: Member[], complete: boolean, startedAt: string) => {
+const store = async (channel: string, role: Role, members: Member[], complete: boolean, startedAt: string): Promise<RoleChange> => {
+	const rows = await core.Query.raw(`
+		SELECT User_Login FROM selfbot2_data.Role_Entry
+		WHERE Channel_Login = ${quote(channel)} AND Role = '${role}' AND Removed_At IS NULL
+	`) as { User_Login: string; }[];
+	const before = new Set(rows.map(i => i.User_Login.toLowerCase()));
+	const current = new Set(members.map(i => i.login));
+	const change = {
+		count: current.size,
+		added: [...current].filter(i => !before.has(i)),
+		removed: (complete) ? [...before].filter(i => !current.has(i)) : [],
+		complete
+	};
+
 	for (let i = 0; i < members.length; i += 500) {
 		const values = members.slice(i, i + 500)
 			.map(m => `(${quote(channel)}, '${role}', ${quote(m.login)}, ${quote(m.id)}, ${sqlDate(m.grantedAt)}, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))`);
@@ -93,6 +125,8 @@ const store = async (channel: string, role: Role, members: Member[], complete: b
 		`) as { affectedRows?: number; };
 		totals.removed += result.affectedRows ?? 0;
 	}
+
+	return change;
 };
 
 const markCrawled = (login: string, id: string | null, missing: boolean) => core.Query.raw(`
@@ -133,15 +167,24 @@ export const crawlBatch = async () => {
 	const [{ now }] = await core.Query.raw("SELECT CAST(UTC_TIMESTAMP(3) AS CHAR) AS now") as { now: string; }[];
 	const { data, failed } = await request<Record<string, CrawlUser>>(buildBatchQuery(logins));
 
+	const missing: string[] = [];
 	for (const [index, login] of logins.entries()) {
 		const alias = `c${index}`;
 		const user = data[alias];
 		if (!user) {
 			// Mit Fehler zu diesem Channel ist unklar, ob es ihn gibt - dann nicht als verschwunden markieren
 			await markCrawled(login, null, !failed.has(alias));
+			totals.missing++;
+			if (failed.has(alias)) {
+				console.log(`[role-crawl] #${login}: Fehler bei Twitch, spaeter wieder`);
+			}
+			else {
+				missing.push(login);
+			}
 			continue;
 		}
 
+		const summary: string[] = [];
 		for (const role of ["mod", "vip"] as const) {
 			const connection = user[ROLE_FIELDS[role]];
 			if (!connection) {
@@ -150,11 +193,20 @@ export const crawlBatch = async () => {
 
 			const { members, complete } = await collect(login, role, connection);
 			totals.incomplete += Number(!complete);
-			await store(login, role, members, complete && !failed.has(alias), now);
+			summary.push(formatRole(role, await store(login, role, members, complete && !failed.has(alias), now)));
 		}
+		console.log(`[role-crawl] #${login}: ${summary.join(", ") || "keine Listen"}`);
 
 		await markCrawled(login, user.id ?? null, false);
 		totals.channels++;
+	}
+
+	if (missing.length > 0) {
+		// Sperrgrund nur fuer die Ausgabe (anonyme Abfrage); schlaegt sie fehl, laeuft der Crawl trotzdem weiter
+		const status = await getBanStatusBatch(missing).catch(() => null);
+		for (const login of missing) {
+			console.log(`[role-crawl] #${login}: ${formatMissing(status?.get(login))}`);
+		}
 	}
 
 	return logins.length;
@@ -191,9 +243,6 @@ export default defineCron({
 			}
 		}
 
-		if (totals.channels - totals.logged >= LOG_EVERY_CHANNELS || (totals.logged === 0 && totals.channels > 0)) {
-			totals.logged = totals.channels;
-			console.log(`[role-crawl] ${totals.channels} Channels, ${totals.entries} Eintraege, ${totals.removed} entfernt, ${totals.incomplete} unvollstaendige Listen (seit Start)`);
-		}
+		await logProgress().catch((e: unknown) => console.warn("[role-crawl] Fortschritt nicht abrufbar", e));
 	}
 });

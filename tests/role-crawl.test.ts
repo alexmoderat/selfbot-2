@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { backoffMs, buildBatchQuery, isLogin, isRejection, nextCursor, toMembers } from "../utils/role-crawl.ts";
+import { backoffMs, buildBatchQuery, formatMissing, formatProgress, formatRole, isLogin, isRejection, nextCursor, toMembers } from "../utils/role-crawl.ts";
 
 describe("role-crawl", () => {
 	it("baut eine Abfrage mit Alias je Channel", () => {
@@ -27,5 +27,20 @@ describe("role-crawl", () => {
 		assert.equal(isRejection(200, ["service timeout"]), false);
 		assert.equal(backoffMs(1), 300_000);
 		assert.equal(backoffMs(3), 1_200_000);
+	});
+
+	it("formatiert Aenderungen und Sperren fuer die Konsole", () => {
+		assert.equal(formatRole("mod", { count: 2, added: ["a"], removed: ["b"], complete: true }), "2 Mods (neu: a | weg: b)");
+		assert.equal(formatRole("vip", { count: 0, added: [], removed: [], complete: false }), "0 VIPs (unvollstaendig)");
+		assert.match(formatRole("mod", { count: 12, added: Array.from({ length: 12 }, (_, i) => `u${i}`), removed: [], complete: true }), /u9 und 2 weitere\)$/);
+		assert.equal(formatMissing({ banned: true, banReason: "TOS_INDEFINITE" }), "gebannt (unbefristet)");
+		assert.equal(formatMissing(undefined), "keine Daten von Twitch");
+	});
+
+	it("formatiert den Fortschritt", () => {
+		assert.equal(
+			formatProgress({ open: 750, total: 1000, channels: 40, missing: 210, entries: 900, removed: 3, incomplete: 0 }, new Date("2026-11-26T15:04:05Z")),
+			"[role-crawl] 15:04:05 UTC · 250/1000 Channels (25.0 %) · seit Start: 40 gelesen, 210 nicht gefunden, 900 Mods/VIPs, 3 entfernt, 0 unvollstaendig"
+		);
 	});
 });
