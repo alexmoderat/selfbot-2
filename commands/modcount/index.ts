@@ -1,7 +1,8 @@
 import { declare } from "../../classes/command.ts";
 import { fetchModeratedChannels } from "../../platforms/twitch-utils.ts";
 import { uploadList } from "../../utils/haste.ts";
-import { fetchUserRoleList } from "../../utils/roles-tv.ts";
+import { fetchModStats, formatModStats, type ModStats } from "../../utils/mod-stats.ts";
+import { fetchUserModStats, fetchUserRoleList } from "../../utils/roles-tv.ts";
 import { getChannelsWithRole, getEditableChannels, type RoleChannels } from "../../utils/twitch-gql.ts";
 
 /**
@@ -11,6 +12,8 @@ import { getChannelsWithRole, getEditableChannels, type RoleChannels } from "../
  * Link-Inhalt: einfache Namensliste, alphabetisch (alexmoderat, 11.11.2026: das "since" je Channel - ninou2, 06.11.2026 -
  * "interessiert niemanden"; kostete pro Aufruf hunderte GQL-Abfragen und war fuer den Paste-Server zu gross).
  */
+const statsSuffix = (stats: ModStats | null) => (stats) ? ` (${formatModStats(stats)})` : "";
+
 const sortedLogins = (logins: readonly string[]) => [...new Set(logins)].sort((a, b) => a.localeCompare(b));
 
 export default declare({
@@ -38,7 +41,8 @@ export default declare({
 			const url = await uploadList(`${self} — moderated channels`, logins);
 			// Lead-Mod- und Editor-Kanaele (alexmoderat, 16.11.2026: "mach den leadmod cmd, kannst an ml dranhaengen",
 			// "kriegt man auch die editor Anzahl"); nur wenn der Web-Token zum Bot-Account gehoert
-			const [lead, editor] = await Promise.all([
+			const [stats, lead, editor] = await Promise.all([
+				fetchModStats(channels.map(i => i.id)).catch(() => null),
 				getChannelsWithRole("lead_mod").catch(() => null),
 				getEditableChannels().catch(() => null)
 			]);
@@ -55,10 +59,13 @@ export default declare({
 			}
 
 			const extra = (parts.length > 0) ? ` | ${parts.join(" | ")}` : "";
-			return { reply: `@${display}, ${self} mods in ${logins.length} channels: ${url}${extra}` };
+			return { reply: `@${display}, ${self} mods in ${logins.length} channels${statsSuffix(stats)}: ${url}${extra}` };
 		}
 
-		const tv = await fetchUserRoleList(target, "moderators").catch(() => null);
+		const [tv, tvStats] = await Promise.all([
+			fetchUserRoleList(target, "moderators").catch(() => null),
+			fetchUserModStats(target).catch(() => null)
+		]);
 		if (!tv) {
 			// StreamDatabase gibt die Liste nur eingeloggten Nutzern per API heraus, also auf die Seite verlinken
 			return { reply: `https://streamdatabase.com/twitch/moderated-channels/${encodeURIComponent(target)}` };
@@ -66,7 +73,7 @@ export default declare({
 
 		// total ist roles.tvs Zahl; die Liste kann ein paar Eintraege kuerzer sein (sb-v2: 204 gegen 202)
 		const url = await uploadList(`${target} — moderated channels (via roles.tv)`, sortedLogins(tv.entries.map(i => i.login)));
-		return { reply: `@${display}, ${target} mods in ${tv.total} channels (via roles.tv): ${url}` };
+		return { reply: `@${display}, ${target} mods in ${tv.total} channels${statsSuffix(tvStats)} (via roles.tv): ${url}` };
 	},
 	Dynamic_Description: null
 });

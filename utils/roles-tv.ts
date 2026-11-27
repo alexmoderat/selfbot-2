@@ -1,4 +1,5 @@
 import { fetchRoleGrant } from "./mod-since.ts";
+import type { ModStats } from "./mod-stats.ts";
 
 /**
  * roles.tv-API (https://roles.tv/api) fuer Mod-/VIP-Listen, aus sb-v2s v2/utils/roles-tv.ts.
@@ -82,6 +83,24 @@ export const fetchChannelRoleList = (channel: string, role: TvRole) => (
 export const fetchUserRoleList = (login: string, role: TvRole) => (
 	paginate(`/stats/user/${role}/login/${encodeURIComponent(login.toLowerCase())}`)
 );
+
+type TvSummary = { data?: { partners?: number; affiliates?: number; channelsTotalFollowers?: number; }; };
+
+/** Partner, Affiliates und Follower-Summe der Mod-Channels eines Users (eine Anfrage); null, wenn roles.tv nichts liefert */
+export const fetchUserModStats = async (login: string): Promise<ModStats | null> => {
+	const response = await core.Got.get("Global")<TvSummary>({
+		url: `${BASE}/summary/moderators/login/${encodeURIComponent(login.toLowerCase())}`,
+		headers: { "User-Agent": "alexmoderat-bot" },
+		timeout: { request: TIMEOUT_MS }
+	});
+
+	const data = (response.ok) ? response.body.data : undefined;
+	if (data?.partners === undefined || data.affiliates === undefined || data.channelsTotalFollowers === undefined) {
+		return null;
+	}
+
+	return { partners: data.partners, affiliates: data.affiliates, followers: data.channelsTotalFollowers };
+};
 
 export type RoleList = { channel: string; role: "mod" | "vip"; entries: TvEntry[]; };
 
