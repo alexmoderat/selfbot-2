@@ -87,6 +87,7 @@ import ReminderlistCommand from "./reminderlist/index.ts";
 import RepeatCommand from "./repeat/index.ts";
 import ReportCommand from "./report/index.ts";
 import ResumeafkCommand from "./resumeafk/index.ts";
+import RolesCommand from "./roles/index.ts";
 import RollCommand from "./roll/index.ts";
 import SetCommand from "./set/index.ts";
 import SetgameCommand from "./setgame/index.ts";
@@ -213,6 +214,7 @@ export const commandDefinitions: CommandDefinition[] = [
 	RepeatCommand,
 	ReportCommand,
 	ResumeafkCommand,
+	RolesCommand,
 	RollCommand,
 	SetCommand,
 	SetgameCommand,
