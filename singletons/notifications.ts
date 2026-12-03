@@ -3,6 +3,7 @@ import type { Channel } from "../classes/channel.ts";
 import { fetchTwitchUser } from "../platforms/twitch-utils.ts";
 import { pubsub } from "./pubsub.ts";
 import { cleanTimes } from "../utils/tweet-notify.ts";
+import { recordUse, setUseDetail } from "../utils/notify-use.ts";
 import { fmtLengthShort } from "../utils/streamer-streak.ts";
 
 /**
@@ -22,7 +23,7 @@ const TITLE_RETRY_MS = 2000;
 const lastOnline = new Map<string, number>();
 const lastOffline = new Map<string, number>();
 
-type LiveEntry = { Channel: number; Streamer_Login: string; Message: string | null; Times: number; };
+type LiveEntry = { Channel: number; Streamer_Login: string; Message: string | null; Times: number; Enabled: boolean; };
 
 export const escape = (value: string) => `'${core.Query.escapeString(value)}'`;
 
@@ -125,7 +126,7 @@ export const formatTitleChange = (users: readonly string[], login: string, title
 /* ---------- live ---------- */
 
 const getEntries = async (streamerId: string) => await core.Query.getRecordset<LiveEntry[]>(rs => rs
-	.select("Channel", "Streamer_Login", "Message", "Times")
+	.select("Channel", "Streamer_Login", "Message", "Times", "Enabled")
 	.from("selfbot2_data", "Notify_Live")
 	.where("Streamer_ID = %s", streamerId)
 );
@@ -134,7 +135,10 @@ const sendTo = async (channelId: number, text: string) => {
 	const channel = sb.Channel.get(channelId);
 	if (channel && channel.Mode !== "Inactive") {
 		await channel.send(text).catch((e: unknown) => console.warn(`[notifications] #${channel.Name}`, e));
+		return true;
 	}
+
+	return false;
 };
 
 /**
@@ -173,6 +177,8 @@ export const announceStreamState = async (streamerId: string, isOnline: boolean)
 	}
 
 	const login = entries[0].Streamer_Login;
+	// auf OFF: keine Ansage, aber die uses laufen weiter - erst Loeschen beendet das (ninou2, 03.12.2026)
+	const active = entries.filter(i => i.Enabled);
 	if (isOnline) {
 		// Start in der DB, damit die Offline-Ansage einen Neustart uebersteht (ninou2, 27./28.08.2026)
 		await core.Query.raw(`
@@ -181,20 +187,29 @@ export const announceStreamState = async (streamerId: string, isOnline: boolean)
 		`);
 		await core.Query.raw(`DELETE FROM selfbot2_data.Notify_Game_Change WHERE Streamer_ID = ${escape(streamerId)}`);
 
+		const useIds: number[] = [];
 		for (const entry of entries) {
 			// Anzahl 1-5 (ninou2, 13.11.2026)
-			for (let i = 0; i < cleanTimes(entry.Times); i++) {
-				await sendTo(entry.Channel, `@${login} is now live!${(entry.Message) ? ` ${entry.Message}` : ""}`);
+			let sent = !entry.Enabled;
+			for (let i = 0; entry.Enabled && i < cleanTimes(entry.Times); i++) {
+				sent = await sendTo(entry.Channel, `@${login} is now live!${(entry.Message) ? ` ${entry.Message}` : ""}`);
+			}
+			if (sent) {
+				const useId = await recordUse("live", entry.Channel, 0, streamerId);
+				if (useId !== null) {
+					useIds.push(useId);
+				}
 			}
 		}
-		console.log(`[notifications] ${login} live -> ${entries.length} Channel(s)`);
+		console.log(`[notifications] ${login} live -> ${active.length} Channel(s)`);
 
 		void fetchLiveStreamInfo(streamerId).then(async (info) => {
 			if (!info) {
 				return;
 			}
 			await core.Query.raw(`UPDATE selfbot2_data.Notify_Stream_State SET Game = ${(info.gameName) ? escape(info.gameName) : "NULL"} WHERE Streamer_ID = ${escape(streamerId)}`).catch(() => {});
-			for (const entry of entries) {
+			await setUseDetail(useIds, formatStreamingPart(info));
+			for (const entry of active) {
 				await sendTo(entry.Channel, `@${login}: ${formatStreamingPart(info)}`);
 			}
 		}).catch(() => {});
@@ -223,10 +238,10 @@ export const announceStreamState = async (streamerId: string, isOnline: boolean)
 		? gamesPlayedText(startedMs, state?.Game ?? null, changes.map(i => ({ changedMs: i.Changed.valueOf(), game: i.Game })))
 		: null;
 	const text = formatOfflineText(login, gamesPart, state?.Game ?? null, (startedMs !== null) ? Date.now() - startedMs : null);
-	for (const entry of entries) {
+	for (const entry of active) {
 		await sendTo(entry.Channel, text);
 	}
-	console.log(`[notifications] ${login} offline -> ${entries.length} Channel(s)`);
+	console.log(`[notifications] ${login} offline -> ${active.length} Channel(s)`);
 };
 
 /** Kategoriewechsel waehrend eines laufenden notify-live-Streams merken */
@@ -254,8 +269,8 @@ const fetchLiveSince = async (streamerId: string) => {
 };
 
 export const announceTitleChange = async (streamerId: string, title: string, game: string | null | undefined) => {
-	const rows = await core.Query.getRecordset<{ Channel: number; Streamer_Login: string; User_Alias: number; Message: string | null; Times: number; }[]>(rs => rs
-		.select("Channel", "Streamer_Login", "User_Alias", "Message", "Times")
+	const rows = await core.Query.getRecordset<{ Channel: number; Streamer_Login: string; User_Alias: number; Message: string | null; Times: number; Enabled: boolean; }[]>(rs => rs
+		.select("Channel", "Streamer_Login", "User_Alias", "Message", "Times", "Enabled")
 		.from("selfbot2_data", "Title_Notify")
 		.where("Streamer_ID = %s", streamerId)
 	);
@@ -265,22 +280,30 @@ export const announceTitleChange = async (streamerId: string, title: string, gam
 
 	const liveMs = await fetchLiveSince(streamerId);
 	// Je Channel und Zusatztext eine Meldung; gleicher Text = zusammen angepingt
-	const groups = new Map<string, { channel: number; message: string; times: number; users: string[]; }>();
+	const groups = new Map<string, { channel: number; message: string; times: number; enabled: boolean; users: string[]; ids: number[]; }>();
 	for (const row of rows) {
 		const user = await sb.User.get(row.User_Alias);
 		if (user) {
 			const message = row.Message ?? "";
 			const times = cleanTimes(row.Times);
-			const key = `${row.Channel}\u0000${message}\u0000${times}`;
-			const group = groups.get(key) ?? { channel: row.Channel, message, times, users: [] };
+			const enabled = Boolean(row.Enabled);
+			const key = `${row.Channel}\u0000${message}\u0000${times}\u0000${enabled}`;
+			const group = groups.get(key) ?? { channel: row.Channel, message, times, enabled, users: [], ids: [] };
+			group.ids.push(Number(row.User_Alias));
 			group.users.push(user.Name);
 			groups.set(key, group);
 		}
 	}
 
-	for (const { channel, message, times, users } of groups.values()) {
-		for (let i = 0; i < times; i++) {
-			await sendTo(channel, formatTitleChange(users, rows[0].Streamer_Login, title, game, liveMs, message));
+	for (const { channel, message, times, enabled, users, ids } of groups.values()) {
+		let sent = !enabled;
+		for (let i = 0; enabled && i < times; i++) {
+			sent = await sendTo(channel, formatTitleChange(users, rows[0].Streamer_Login, title, game, liveMs, message));
+		}
+		if (sent) {
+			for (const id of ids) {
+				await recordUse("title", channel, id, streamerId, `${title.trim()}${(game) ? ` (Category: ${game})` : ""}`);
+			}
 		}
 	}
 	console.log(`[notifications] Titelwechsel ${rows[0].Streamer_Login} -> ${rows.length} Abonnent(en), ${groups.size} Meldung(en)`);

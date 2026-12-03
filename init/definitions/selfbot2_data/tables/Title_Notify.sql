@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS `selfbot2_data`.`Title_Notify` (
 	`Message` TEXT NULL DEFAULT NULL COLLATE 'utf8mb4_general_ci' COMMENT 'Eigener Zusatztext',
 	`Times` TINYINT(3) UNSIGNED NOT NULL DEFAULT 1 COMMENT 'Wie oft gepostet, 1-5',
 	`Added` DATETIME(3) NOT NULL DEFAULT current_timestamp(3),
+	`Enabled` TINYINT(1) UNSIGNED NOT NULL DEFAULT 1 COMMENT 'Schalter im Dashboard, 0 = meldet nicht',
 	PRIMARY KEY (`Channel`, `Streamer_ID`, `User_Alias`) USING BTREE,
 	INDEX `Streamer_ID` (`Streamer_ID`) USING BTREE,
 	CONSTRAINT `FK_Title_Notify_Channel` FOREIGN KEY (`Channel`) REFERENCES `selfbot2_core`.`Channel` (`ID`) ON UPDATE CASCADE ON DELETE CASCADE,

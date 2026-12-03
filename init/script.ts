@@ -43,6 +43,7 @@ const DEFINITIONS = [
 	"selfbot2_data/tables/Notify_Game_Change",
 	"selfbot2_data/tables/Title_Notify",
 	"selfbot2_data/tables/Title_Notify_Optout",
+	"selfbot2_data/tables/Notify_Use",
 	"selfbot2_data/tables/Bot_Record",
 	"selfbot2_data/tables/Category_Day_Range",
 	"selfbot2_data/tables/Category_Hours_First_Seen",

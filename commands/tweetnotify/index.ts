@@ -58,7 +58,12 @@ export default declare({
 		else if (!HANDLE.test(first)) {
 			return { success: false, reply: `@${display}, "${first}" is not a valid X/Twitter handle.` };
 		}
-		else if (!(await accountExists(first))) {
+
+		const exists = await accountExists(first);
+		if (exists === null) {
+			return { success: false, reply: `@${display}, couldn't check "${first}" on X right now, try again in a few minutes.` };
+		}
+		else if (!exists) {
 			return { success: false, reply: `@${display}, no tweets found for "${first}" (unknown account or no public tweets).` };
 		}
 
@@ -84,7 +89,7 @@ export default declare({
 
 		await core.Query.raw(
 			`INSERT INTO selfbot2_data.Tweet_Notify (Channel, Account, User_Alias, Message, Times) VALUES (${home.ID}, '${core.Query.escapeString(first)}', ${Number(user.ID)}, '${core.Query.escapeString(message)}', ${times})`
-			+ " ON DUPLICATE KEY UPDATE Message = VALUES(Message), Times = VALUES(Times)"
+			+ " ON DUPLICATE KEY UPDATE Message = VALUES(Message), Times = VALUES(Times), Enabled = 1"
 		);
 		console.log(`[tweetnotify] ${user.Name} -> ${first} (gepostet in #${home.Name}, eingegeben in #${channel.Name})`);
 		return {

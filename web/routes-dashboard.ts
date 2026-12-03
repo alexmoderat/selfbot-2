@@ -9,6 +9,7 @@ import { escape, resolveStreamer, watchStreamer, watchTitle } from "../singleton
 import * as raidNotify from "../singletons/raid-notify.ts";
 import * as spamDomains from "../singletons/spam-domains.ts";
 import { HANDLE, accountExists, cleanHandle, cleanMessage, cleanTimes } from "../utils/tweet-notify.ts";
+import { useCondition } from "../utils/notify-use.ts";
 import { MAX_ITEMS, MAX_LEAD_S, MIN_LEAD_S, RAID_TEXT_MAX, cleanItemText, clampLead, defaultText, newItem } from "../utils/raid-notify.ts";
 import { fetchTwitchUser } from "../platforms/twitch-utils.ts";
 import { applyLevel, effectiveLevel, parseLevel, type CommandLevel } from "../utils/command-levels.ts";
@@ -223,8 +224,8 @@ const commandOptions = (body: Record<string, unknown>) => ({
 
 /* ---------- notify / banwatch ---------- */
 
-const notifyRows = async (channel: Channel) => (await core.Query.raw(`SELECT Streamer_Login, Message, Times, Added FROM selfbot2_data.Notify_Live WHERE Channel = ${channel.ID} ORDER BY Added ASC`) as { Streamer_Login: string; Message: string | null; Times: number; Added: Date; }[])
-	.map(i => ({ streamer: i.Streamer_Login, message: i.Message ?? "", times: cleanTimes(i.Times), added: i.Added }));
+const notifyRows = async (channel: Channel) => (await core.Query.raw(`SELECT Streamer_Login, Message, Times, Added, Enabled, (SELECT COUNT(*) FROM selfbot2_data.Notify_Use u WHERE u.Kind = 'live' AND u.Channel = Notify_Live.Channel AND u.User_Alias = 0 AND u.Target = Notify_Live.Streamer_ID) AS Uses FROM selfbot2_data.Notify_Live WHERE Channel = ${channel.ID} ORDER BY Added ASC`) as { Streamer_Login: string; Message: string | null; Times: number; Added: Date; Enabled: number; Uses: number; }[])
+	.map(i => ({ streamer: i.Streamer_Login, message: i.Message ?? "", times: cleanTimes(i.Times), added: i.Added, enabled: Boolean(i.Enabled), uses: Number(i.Uses), useList: true, renamable: true }));
 
 // message/times nur setzen, wenn angegeben (undefined = unveraendert), damit das Aendern eines Felds das andere nicht ueberschreibt
 const addNotify = async (channel: Channel, streamerLogin: string, message?: string, times?: unknown) => {
@@ -239,6 +240,37 @@ const addNotify = async (channel: Channel, streamerLogin: string, message?: stri
 		ON DUPLICATE KEY UPDATE Streamer_Login = VALUES(Streamer_Login)${(message === undefined) ? "" : `, Message = ${messageValue}`}${(times === undefined) ? "" : `, Times = ${cleanTimes(times)}`}
 	`);
 	watchStreamer(streamer.id);
+	watchTitle(streamer.id);
+	return true;
+};
+
+/**
+ * Streamer eines vorhandenen Eintrags austauschen (ninou2, 03.12.2026: "streamer name clickable/modifiable"), Text, Anzahl,
+ * Schalter und Added bleiben. "where" grenzt den Besitzer ein (Channel bzw. Channel + Person). false = schon beantwortet.
+ */
+const renameStreamer = async (res: Response, table: "Notify_Live" | "Title_Notify", where: string, from: string, to: string) => {
+	const streamer = await resolveStreamer(to.toLowerCase().replace(/^[@#]+/, "").trim());
+	if (!streamer) {
+		res.status(404).json({ error: "streamer not found" });
+		return false;
+	}
+	if (table === "Title_Notify") {
+		const optedOut = await core.Query.raw(`SELECT 1 FROM selfbot2_data.Title_Notify_Optout WHERE Streamer_ID = ${escape(streamer.id)}`) as unknown[];
+		if (optedOut.length > 0) {
+			res.status(409).json({ error: `${streamer.login} opted out of title alerts` });
+			return false;
+		}
+	}
+	const taken = await core.Query.raw(`SELECT 1 FROM selfbot2_data.${table} WHERE ${where} AND Streamer_ID = ${escape(streamer.id)} AND Streamer_Login <> ${escape(from)}`) as unknown[];
+	if (taken.length > 0) {
+		res.status(409).json({ error: `${streamer.login} is already in your list` });
+		return false;
+	}
+
+	await core.Query.raw(`UPDATE selfbot2_data.${table} SET Streamer_ID = ${escape(streamer.id)}, Streamer_Login = ${escape(streamer.login)} WHERE ${where} AND Streamer_Login = ${escape(from)}`);
+	if (table === "Notify_Live") {
+		watchStreamer(streamer.id);
+	}
 	watchTitle(streamer.id);
 	return true;
 };
@@ -711,12 +743,12 @@ export const createDashboardRouter = () => {
 	// denen sie welche angelegt hat); die Meldung selbst erscheint in dem Channel, in dem der Alarm angelegt wurde.
 	const channelLabel = (channelId: number) => sb.Channel.get(channelId)?.Name ?? String(channelId);
 
-	const titleNotifyRows = async (userAlias: number) => (await core.Query.raw(`SELECT Channel, Streamer_Login, Message, Times, Added FROM selfbot2_data.Title_Notify WHERE User_Alias = ${userAlias}`) as { Channel: number; Streamer_Login: string; Message: string | null; Times: number; Added: Date; }[])
-		.map(i => ({ streamer: i.Streamer_Login, times: cleanTimes(i.Times), channel: channelLabel(i.Channel), message: i.Message ?? "", added: i.Added }))
+	const titleNotifyRows = async (userAlias: number) => (await core.Query.raw(`SELECT Channel, Streamer_Login, Message, Times, Added, Enabled, (SELECT COUNT(*) FROM selfbot2_data.Notify_Use u WHERE u.Kind = 'title' AND u.Channel = Title_Notify.Channel AND u.User_Alias = Title_Notify.User_Alias AND u.Target = Title_Notify.Streamer_ID) AS Uses FROM selfbot2_data.Title_Notify WHERE User_Alias = ${userAlias}`) as { Channel: number; Streamer_Login: string; Message: string | null; Times: number; Added: Date; Enabled: number; Uses: number; }[])
+		.map(i => ({ streamer: i.Streamer_Login, times: cleanTimes(i.Times), channel: channelLabel(i.Channel), message: i.Message ?? "", added: i.Added, enabled: Boolean(i.Enabled), uses: Number(i.Uses), useList: true, renamable: true }))
 		.sort((a, b) => a.streamer.localeCompare(b.streamer) || a.channel.localeCompare(b.channel));
 
-	const tweetNotifyRows = async (userAlias: number) => (await core.Query.raw(`SELECT Channel, Account, Message, Times, Added FROM selfbot2_data.Tweet_Notify WHERE User_Alias = ${userAlias}`) as { Channel: number; Account: string; Message: string | null; Times: number; Added: Date; }[])
-		.map(i => ({ account: i.Account, times: cleanTimes(i.Times), channel: channelLabel(i.Channel), message: i.Message ?? "", added: i.Added }))
+	const tweetNotifyRows = async (userAlias: number) => (await core.Query.raw(`SELECT Channel, Account, Message, Times, Added, Enabled, (SELECT COUNT(*) FROM selfbot2_data.Notify_Use u WHERE u.Kind = 'tweet' AND u.Channel = Tweet_Notify.Channel AND u.User_Alias = Tweet_Notify.User_Alias AND u.Target = Tweet_Notify.Account) AS Uses FROM selfbot2_data.Tweet_Notify WHERE User_Alias = ${userAlias}`) as { Channel: number; Account: string; Message: string | null; Times: number; Added: Date; Enabled: number; Uses: number; }[])
+		.map(i => ({ account: i.Account, times: cleanTimes(i.Times), channel: channelLabel(i.Channel), message: i.Message ?? "", added: i.Added, enabled: Boolean(i.Enabled), uses: Number(i.Uses), useList: true, renamable: true }))
 		.sort((a, b) => a.account.localeCompare(b.account) || a.channel.localeCompare(b.channel));
 
 	// Nur die mitgeschickten Felder aendern: message und/oder times (Klick auf den Text oder die Anzahl in der Tabelle)
@@ -734,6 +766,34 @@ export const createDashboardRouter = () => {
 
 	// Kanalname aus der URL -> Channel-ID (nur Channels, in denen der Bot ist)
 	const urlChannelId = (req: Req) => findChannel(String(req.params.channel ?? "").toLowerCase())?.ID ?? null;
+
+	// Klick auf "uses": wann die Meldung ausgeloest wurde (ninou2, 03.12.2026); nur eigene Eintraege
+	const useTimes = async (condition: string) => (await core.Query.raw(`SELECT Used, Detail FROM selfbot2_data.Notify_Use WHERE ${condition} ORDER BY Used ASC`) as { Used: Date; Detail: string | null; }[])
+		.map(i => ({ used: i.Used, detail: i.Detail }));
+	const targetOf = async (table: "Notify_Live" | "Title_Notify", where: string, login: string) => {
+		const rows = await core.Query.raw(`SELECT Streamer_ID FROM selfbot2_data.${table} WHERE ${where} AND Streamer_Login = ${escape(login.toLowerCase())}`) as { Streamer_ID: string; }[];
+		return rows[0]?.Streamer_ID ?? null;
+	};
+
+	router.get("/api/notify/:streamer/uses", requireSession, route(async (req, res) => {
+		const channel = sessionChannel(req, res);
+		if (!channel) {
+			return;
+		}
+		const target = await targetOf("Notify_Live", `Channel = ${channel.ID}`, String(req.params.streamer ?? ""));
+		res.json((target === null) ? [] : await useTimes(useCondition("live", String(channel.ID), "0", escape(target))));
+	}));
+	router.get("/api/titlenotify/:streamer/:channel/uses", requireSession, route(async (req, res) => {
+		const me = await issuer(req);
+		const channelId = urlChannelId(req);
+		const target = (channelId === null) ? null : await targetOf("Title_Notify", `Channel = ${channelId} AND User_Alias = ${me}`, String(req.params.streamer ?? ""));
+		res.json((target === null) ? [] : await useTimes(useCondition("title", String(channelId), String(me), escape(target))));
+	}));
+	router.get("/api/tweetnotify/:account/:channel/uses", requireSession, route(async (req, res) => {
+		const me = await issuer(req);
+		const channelId = urlChannelId(req);
+		res.json((channelId === null) ? [] : await useTimes(useCondition("tweet", String(channelId), String(me), escape(cleanHandle(String(req.params.account ?? ""))))));
+	}));
 
 	router.get("/api/titlenotify", requireSession, route(async (req, res) => {
 		res.json(await titleNotifyRows(await issuer(req)));
@@ -764,7 +824,7 @@ export const createDashboardRouter = () => {
 		await core.Query.raw(`
 			INSERT INTO selfbot2_data.Title_Notify (Channel, Streamer_ID, Streamer_Login, User_Alias, Message, Times)
 			VALUES (${channel.ID}, ${escape(streamer.id)}, ${escape(streamer.login)}, ${me}, ${(message) ? escape(message) : "NULL"}, ${cleanTimes(req.body.times)})
-			ON DUPLICATE KEY UPDATE Message = VALUES(Message), Times = VALUES(Times)
+			ON DUPLICATE KEY UPDATE Message = VALUES(Message), Times = VALUES(Times), Enabled = 1
 		`);
 		res.json(await titleNotifyRows(me));
 	}));
@@ -774,7 +834,12 @@ export const createDashboardRouter = () => {
 			return;
 		}
 		const account = cleanHandle(str(req.body.account));
-		if (!HANDLE.test(account) || !(await accountExists(account))) {
+		const exists = HANDLE.test(account) && await accountExists(account);
+		if (exists === null) {
+			res.status(503).json({ error: "couldn't check this account on X right now, try again in a few minutes" });
+			return;
+		}
+		else if (!exists) {
 			res.status(404).json({ error: "account not found or has no public tweets" });
 			return;
 		}
@@ -783,7 +848,7 @@ export const createDashboardRouter = () => {
 		await core.Query.raw(`
 			INSERT INTO selfbot2_data.Tweet_Notify (Channel, Account, User_Alias, Message, Times)
 			VALUES (${channel.ID}, ${escape(account)}, ${me}, ${(message) ? escape(message) : "NULL"}, ${cleanTimes(req.body.times)})
-			ON DUPLICATE KEY UPDATE Message = VALUES(Message), Times = VALUES(Times)
+			ON DUPLICATE KEY UPDATE Message = VALUES(Message), Times = VALUES(Times), Enabled = 1
 		`);
 		res.json(await tweetNotifyRows(me));
 	}));
@@ -792,8 +857,16 @@ export const createDashboardRouter = () => {
 		const me = await issuer(req);
 		const channelId = urlChannelId(req);
 		const fields = bodyFields(req.body);
+		// An/Aus-Schalter (ninou2, 03.12.2026)
+		if (typeof req.body.enabled === "boolean") {
+			fields.push(`Enabled = ${(req.body.enabled) ? 1 : 0}`);
+		}
 		if (channelId !== null && fields.length > 0) {
 			await core.Query.raw(`UPDATE selfbot2_data.Title_Notify SET ${fields.join(", ")} WHERE Channel = ${channelId} AND User_Alias = ${me} AND Streamer_Login = ${escape(String(req.params.streamer ?? "").toLowerCase())}`);
+		}
+		const rename = str(req.body.streamer).trim();
+		if (channelId !== null && rename && !await renameStreamer(res, "Title_Notify", `Channel = ${channelId} AND User_Alias = ${me}`, String(req.params.streamer ?? "").toLowerCase(), rename)) {
+			return;
 		}
 		res.json(await titleNotifyRows(me));
 	}));
@@ -801,8 +874,34 @@ export const createDashboardRouter = () => {
 		const me = await issuer(req);
 		const channelId = urlChannelId(req);
 		const fields = bodyFields(req.body);
+		if (typeof req.body.enabled === "boolean") {
+			fields.push(`Enabled = ${(req.body.enabled) ? 1 : 0}`);
+		}
 		if (channelId !== null && fields.length > 0) {
 			await core.Query.raw(`UPDATE selfbot2_data.Tweet_Notify SET ${fields.join(", ")} WHERE Channel = ${channelId} AND User_Alias = ${me} AND Account = ${escape(cleanHandle(String(req.params.account ?? "")))}`);
+		}
+		// Account in der Tabelle anklicken und aendern (ninou2, 03.12.2026)
+		const from = cleanHandle(String(req.params.account ?? ""));
+		const to = cleanHandle(str(req.body.account));
+		if (channelId !== null && to && to !== from) {
+			const exists = HANDLE.test(to) && await accountExists(to);
+			if (exists === null) {
+				res.status(503).json({ error: "couldn't check this account on X right now, try again in a few minutes" });
+				return;
+			}
+			else if (!exists) {
+				res.status(404).json({ error: "account not found or has no public tweets" });
+				return;
+			}
+
+			const where = `Channel = ${channelId} AND User_Alias = ${me}`;
+			const taken = await core.Query.raw(`SELECT 1 FROM selfbot2_data.Tweet_Notify WHERE ${where} AND Account = ${escape(to)}`) as unknown[];
+			if (taken.length > 0) {
+				res.status(409).json({ error: `@${to} is already in your list` });
+				return;
+			}
+
+			await core.Query.raw(`UPDATE selfbot2_data.Tweet_Notify SET Account = ${escape(to)} WHERE ${where} AND Account = ${escape(from)}`);
 		}
 		res.json(await tweetNotifyRows(me));
 	}));
@@ -956,6 +1055,25 @@ export const createDashboardRouter = () => {
 		}
 		if (!await addNotify(channel, streamer, (req.body.message === undefined) ? undefined : str(req.body.message).trim(), req.body.times)) {
 			res.status(404).json({ error: "streamer not found" });
+			return;
+		}
+		res.json(await notifyRows(channel));
+	}));
+	router.put("/api/notify/:streamer", requireSession, route(async (req, res) => {
+		const channel = sessionChannel(req, res);
+		if (!channel) {
+			return;
+		}
+		const login = String(req.params.streamer ?? "").toLowerCase();
+		const rename = str(req.body.streamer).trim();
+		if (typeof req.body.enabled === "boolean") {
+			await core.Query.raw(`UPDATE selfbot2_data.Notify_Live SET Enabled = ${(req.body.enabled) ? 1 : 0} WHERE Channel = ${channel.ID} AND Streamer_Login = ${escape(login)}`);
+		}
+		else if (!rename) {
+			res.status(400).json({ error: "enabled or streamer required" });
+			return;
+		}
+		else if (!await renameStreamer(res, "Notify_Live", `Channel = ${channel.ID}`, login, rename)) {
 			return;
 		}
 		res.json(await notifyRows(channel));

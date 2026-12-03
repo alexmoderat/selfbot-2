@@ -1,13 +1,12 @@
 /**
- * Globale Twitch-Badges und -Emotes: Twitch-GQL (Badges) und streamdatabase.com (Badges, Emotes, Aktionen mit Zeitfenstern), dazu
- * Tweets ueber supinics Syndication-API (ninou2, 13.11.2026: "whenever a new badge/emote get added, post about it"). Die Seite liefert
+ * Globale Twitch-Badges und -Emotes: Twitch-GQL (Badges) und streamdatabase.com (Badges, Emotes, Aktionen mit Zeitfenstern)
+ * (ninou2, 13.11.2026: "whenever a new badge/emote get added, post about it"). Die Seite liefert
  * die Liste serverseitig im __NEXT_DATA__-Block, kein Schluessel noetig. Aus dem Live-Bot (token/streamdatabase.js,
  * token/twitch-badges-gql.js). Die parse*-Funktionen sind rein und getestet.
  */
 export const BADGES_URL = "https://www.streamdatabase.com/twitch/global-badges";
 export const EMOTES_URL = "https://www.streamdatabase.com/twitch/global-emotes";
 export const EVENTS_URL = "https://api.streamdatabase.com/events";
-export const SUPINIC_TWEETS_URL = "https://supinic.com/api/twitter/syndication";
 const NEXT_DATA = /<script id="__NEXT_DATA__" type="application\/json">(.*?)<\/script>/s;
 const BROWSER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
@@ -15,7 +14,6 @@ export type BadgeEntry = { key: string; title: string; description: string; adde
 export type EmoteEntry = { key: string; title: string; };
 export type BadgeRequirement = { how: string; until: string | null; event: string | null; };
 export type BadgeWindow = { key: string; setId: string; version: string; title: string; event: string | null; how: string; startMs: number; endMs: number; };
-export type Tweet = { id: string; text: string; createdAt: string; };
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -205,41 +203,7 @@ const fetchEvents = async () => {
 export const fetchWindows = async () => parseWindows(await fetchEvents());
 export const fetchBadgeEvents = async () => parseEvents(await fetchEvents());
 
-/* ---------- Tweets (supinic.com) ---------- */
-
-/** Syndication-Antwort -> Tweets, neueste zuerst, ohne den angehefteten */
-export const parseTweets = (body: unknown): Tweet[] => {
-	const timeline = (body as Json | null)?.data?.timeline as Json[] | undefined;
-	if (!Array.isArray(timeline)) {
-		throw new Error("Tweet-Liste fehlt");
-	}
-
-	return timeline
-		.filter(i => i?.id_str && !i._probably_pinned)
-		.map(i => ({
-			id: String(i.id_str),
-			text: String(i.full_text ?? i.text ?? "").replaceAll(/https?:\/\/t\.co\/\S+/g, "").replaceAll(/\s+/g, " ").trim(),
-			createdAt: new Date(i.created_at).toISOString()
-		}))
-		.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
-};
-
-/** Tweets eines beliebigen Accounts; unbekannter Account (404) = null */
-export const fetchTweetsOf = async (account: string): Promise<Tweet[] | null> => {
-	const response = await core.Got.get("Global")<unknown>({
-		url: `${SUPINIC_TWEETS_URL}/${encodeURIComponent(account)}`,
-		responseType: "json",
-		timeout: { request: 20_000 }
-	});
-	if (response.statusCode === 404) {
-		return null;
-	}
-	else if (!response.ok) {
-		throw new Error(`supinic: HTTP ${response.statusCode}`);
-	}
-
-	return parseTweets(response.body);
-};
+/* ---------- Tweet-Texte ---------- */
 
 /** "Twitch global badge added: X" / "... badge now available: X ..." / "... emote added: X" */
 const GLOBAL_TWEET = /^Twitch global (?<kind>badge|emote)s? (?<what>added|now available|removed)\s*:\s*(?<rest>.+)$/i;

@@ -118,7 +118,7 @@ export default declare({
 			await core.Query.raw(`
 				INSERT INTO selfbot2_data.Notify_Live (Channel, Streamer_ID, Streamer_Login, Message, Times)
 				VALUES (${channel.ID}, ${sb.modules.notifications.escape(streamer.id)}, ${sb.modules.notifications.escape(streamer.login)}, ${message}, ${times})
-				ON DUPLICATE KEY UPDATE Streamer_Login = VALUES(Streamer_Login), Message = VALUES(Message), Times = VALUES(Times)
+				ON DUPLICATE KEY UPDATE Streamer_Login = VALUES(Streamer_Login), Message = VALUES(Message), Times = VALUES(Times), Enabled = 1
 			`);
 			// Sofort abonnieren, sonst greift es erst mit notify-resync
 			sb.modules.notifications.watchStreamer(streamer.id);

@@ -1,11 +1,11 @@
 import type { Channel } from "../classes/channel.ts";
 import type { User } from "../classes/user.ts";
 import { fmtLengthShort } from "./streamer-streak.ts";
-import { fetchTweetsOf, type Tweet } from "./streamdatabase.ts";
+import { fetchTweetsOf, type Tweet } from "./twitter-syndication.ts";
 
 /**
  * Tweet-Alarme (ninou2, 13.11.2026: "a twitter command, just like the title and live notifications ... track tweets by people ...
- * post the link of the tweet"). Daten ueber supinics Syndication-API, siehe utils/streamdatabase.ts. Aus dem Live-Bot.
+ * post the link of the tweet"). Daten direkt von Twitter, siehe utils/twitter-syndication.ts. Aus dem Live-Bot.
  */
 export const HANDLE = /^[a-z0-9_]{1,15}$/i;
 export const MAX_AGE_MS = 3 * 3_600_000; // aeltere Tweets nach verlorenem Stand nicht noch einmal melden
@@ -54,6 +54,12 @@ export const freshTweets = (tweets: readonly Tweet[], seen: ReadonlySet<string> 
 	(seen) ? tweets.filter(i => !seen.has(i.id) && isStandalone(i) && now - Date.parse(i.createdAt) < MAX_AGE_MS).reverse() : []
 );
 
+/** Reihum hoechstens "count" Accounts ab "cursor" - haelt die Abrufe unter dem Limit der Twitter-Seite */
+export const nextBatch = <T>(list: readonly T[], cursor: number, count: number) => {
+	const size = Math.min(count, list.length);
+	return Array.from({ length: size }, (_, i) => list[(cursor + i) % list.length]);
+};
+
 export const checkAccount = async (account: string) => {
 	const tweets = (await fetchTweetsOf(account)) ?? [];
 	const key = `tweet-notify:seen:${account}`;
@@ -63,14 +69,21 @@ export const checkAccount = async (account: string) => {
 	return { tweets, fresh: freshTweets(tweets, seen), firstRun: !seen };
 };
 
+/** null = gerade nicht pruefbar (Rate-Limit, Twitter nicht erreichbar) */
 export const accountExists = async (account: string) => {
 	if (!HANDLE.test(account)) {
 		return false;
 	}
 
 	// Unbekannte Accounts liefern 200 mit leerer Liste, ein Konto ohne oeffentliche Tweets ist damit nicht abonnierbar
-	const tweets = await fetchTweetsOf(account).catch(() => null);
-	return Array.isArray(tweets) && tweets.length > 0;
+	try {
+		const tweets = await fetchTweetsOf(account);
+		return Array.isArray(tweets) && tweets.length > 0;
+	}
+	catch (e) {
+		console.warn(`[tweet-notify] @${account} nicht pruefbar: ${(e instanceof Error) ? e.message : String(e)}`);
+		return null;
+	}
 };
 
 /**
@@ -82,12 +95,12 @@ export const homeChannel = (user: Pick<User, "Name">): Channel | null => {
 	return (channel && channel.Mode !== "Inactive") ? channel : null;
 };
 
-export type TweetSubscriberGroup = { channel: Channel; message: string; times: number; users: string[]; };
+export type TweetSubscriberGroup = { channel: Channel; message: string; times: number; enabled: boolean; users: string[]; ids: number[]; };
 
 /** Abonnenten eines Accounts, je Channel/Text/Anzahl gruppiert (gleiche Texte werden zusammen angepingt) */
 export const subscriberGroups = async (account: string): Promise<TweetSubscriberGroup[]> => {
-	const rows = await core.Query.getRecordset<{ Channel: number; User_Alias: number; Message: string | null; Times: number; }[]>(rs => rs
-		.select("Channel", "User_Alias", "Message", "Times")
+	const rows = await core.Query.getRecordset<{ Channel: number; User_Alias: number; Message: string | null; Times: number; Enabled: boolean; }[]>(rs => rs
+		.select("Channel", "User_Alias", "Message", "Times", "Enabled")
 		.from("selfbot2_data", "Tweet_Notify")
 		.where("Account = %s", account)
 	);
@@ -101,8 +114,10 @@ export const subscriberGroups = async (account: string): Promise<TweetSubscriber
 		}
 
 		const times = cleanTimes(row.Times);
-		const key = `${row.Channel}\u0000${row.Message ?? ""}\u0000${times}`;
-		const group = groups.get(key) ?? { channel, message: row.Message ?? "", times, users: [] };
+		const enabled = Boolean(row.Enabled);
+		const key = `${row.Channel}\u0000${row.Message ?? ""}\u0000${times}\u0000${enabled}`;
+		const group = groups.get(key) ?? { channel, message: row.Message ?? "", times, enabled, users: [], ids: [] };
+		group.ids.push(Number(row.User_Alias));
 		group.users.push(user.Name);
 		groups.set(key, group);
 	}

@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import { CHUNK_LIMIT, formatBadge, formatEmote, formatMany, formatWindow, newItems } from "../utils/badge-alerts.ts";
-import { activeWindows, eventStatus, parseBadges, parseEmotes, parseEventEnd, parseEvents, parseGlobalTweet, parseGqlBadges, parseTweets, parseWindows, requirementOf } from "../utils/streamdatabase.ts";
+import { activeWindows, eventStatus, parseBadges, parseEmotes, parseEventEnd, parseEvents, parseGlobalTweet, parseGqlBadges, parseWindows, requirementOf } from "../utils/streamdatabase.ts";
 import { formatRecent, mergeRecent, parseCount } from "../commands/badgeinfo/index.ts";
 
 const page = (props: Record<string, unknown>) => `<html><script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ props: { pageProps: props } })}</script></html>`;
@@ -57,14 +57,7 @@ describe("streamdatabase: Aktionen", () => {
 });
 
 describe("Tweets und Meldungen", () => {
-	it("Tweets: neueste zuerst, ohne Angeheftete, Links entfernt", () => {
-		const body = { data: { timeline: [
-			{ id_str: "1", full_text: "alt https://t.co/abc", created_at: "2026-11-01T10:00:00Z" },
-			{ id_str: "2", full_text: "neu", created_at: "2026-11-02T10:00:00Z" },
-			{ id_str: "3", full_text: "pin", created_at: "2026-10-01T10:00:00Z", _probably_pinned: true }
-		] } };
-		assert.deepEqual(parseTweets(body).map(i => [i.id, i.text]), [["2", "neu"], ["1", "alt"]]);
-		assert.throws(() => parseTweets({}), /Tweet-Liste/);
+	it("Global-Tweet-Texte erkennen", () => {
 		assert.deepEqual(parseGlobalTweet("Twitch global badge added: Gold Badge"), { kind: "badge", what: "added", rest: "Gold Badge" });
 		assert.equal(parseGlobalTweet("irgendwas"), null);
 	});

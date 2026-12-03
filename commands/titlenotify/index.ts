@@ -126,7 +126,7 @@ export default declare({
 		await core.Query.raw(`
 			INSERT INTO selfbot2_data.Title_Notify (Channel, Streamer_ID, Streamer_Login, User_Alias, Message, Times)
 			VALUES (${home.ID}, ${sb.modules.notifications.escape(streamer.id)}, ${sb.modules.notifications.escape(streamer.login)}, ${user.ID}, ${(message) ? sb.modules.notifications.escape(message) : "NULL"}, ${times})
-			ON DUPLICATE KEY UPDATE Message = VALUES(Message), Times = VALUES(Times)
+			ON DUPLICATE KEY UPDATE Message = VALUES(Message), Times = VALUES(Times), Enabled = 1
 		`);
 		console.log(`[titlenotify] ${user.Name} -> ${streamer.login} (gepostet in #${home.Name}, eingegeben in #${channel.Name})`);
 		return { reply: `@${display}, ✅ Title alert for ${first} set${(home.ID === channel.ID) ? "" : ` (posted in #${home.Name})`}${(times > 1) ? ` (posted ${times}x)` : ""}${(message) ? ` with your message "${message}"` : ""}. You'll be pinged when they change their title — usually shortly before going live.` };

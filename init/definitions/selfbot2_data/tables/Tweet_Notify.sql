@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS `selfbot2_data`.`Tweet_Notify` (
 	`Message` TEXT NULL DEFAULT NULL COLLATE 'utf8mb4_general_ci' COMMENT 'Eigener Zusatztext',
 	`Times` TINYINT(3) UNSIGNED NOT NULL DEFAULT 1 COMMENT 'Wie oft gepostet, 1-5',
 	`Added` DATETIME(3) NOT NULL DEFAULT current_timestamp(3),
+	`Enabled` TINYINT(1) UNSIGNED NOT NULL DEFAULT 1 COMMENT 'Schalter im Dashboard, 0 = meldet nicht',
 	PRIMARY KEY (`ID`) USING BTREE,
 	UNIQUE INDEX `Channel_Account_User` (`Channel`, `Account`, `User_Alias`) USING BTREE,
 	INDEX `Account` (`Account`) USING BTREE,

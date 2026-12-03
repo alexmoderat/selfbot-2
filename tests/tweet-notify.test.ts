@@ -1,7 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { agoTag, cleanHandle, cleanMessage, cleanTimes, formatTweetAlert, freshTweets, isStandalone } from "../utils/tweet-notify.ts";
+import { agoTag, cleanHandle, cleanMessage, cleanTimes, formatTweetAlert, freshTweets, isStandalone, nextBatch } from "../utils/tweet-notify.ts";
+import { parseTimeline } from "../utils/twitter-syndication.ts";
 
 const tweet = (id: string, text: string, createdAt: string) => ({ id, text, createdAt });
 
@@ -44,5 +45,22 @@ describe("tweet-notify", () => {
 			"@a @b — @forsen tweeted: hi [11min ago] https://x.com/forsen/status/99 DinkDonk"
 		);
 		assert.match(formatTweetAlert(["a"], "x", tweet("1", "y".repeat(300), "2026-11-23T11:49:00Z"), "", now), /…/);
+	});
+
+	it("Tweets aus der Einbettungs-Seite, neueste zuerst, ohne t.co-Links", () => {
+		const entry = (id: string, text: string, createdAt: string) => ({ type: "tweet", content: { tweet: { id_str: id, full_text: text, created_at: createdAt } } });
+		const data = { props: { pageProps: { timeline: { entries: [
+			entry("1", "alt https://t.co/abc", "Sun Nov 01 10:00:00 +0000 2026"),
+			entry("2", "neu", "Mon Nov 02 10:00:00 +0000 2026")
+		] } } } };
+		const html = `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify(data)}</script>`;
+		assert.deepEqual(parseTimeline(html).map(i => [i.id, i.text]), [["2", "neu"], ["1", "alt"]]);
+		assert.throws(() => parseTimeline("Rate limit exceeded"), /Tweet-Liste/);
+	});
+
+	it("Accounts reihum in kleinen Paketen", () => {
+		assert.deepEqual(nextBatch(["a", "b", "c", "d"], 3, 3), ["d", "a", "b"]);
+		assert.deepEqual(nextBatch(["a"], 5, 3), ["a"]);
+		assert.deepEqual(nextBatch([], 0, 3), []);
 	});
 });
