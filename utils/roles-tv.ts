@@ -1,5 +1,7 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { fetchRoleGrant } from "./mod-since.ts";
 import type { ModStats } from "./mod-stats.ts";
+import { parseRemovals, reachedSince, toUtcStamp, type Removal, type TvLogEntry } from "./role-removals.ts";
 
 /**
  * roles.tv-API (https://roles.tv/api) fuer Mod-/VIP-Listen, aus sb-v2s v2/utils/roles-tv.ts.
@@ -100,6 +102,40 @@ export const fetchUserModStats = async (login: string): Promise<ModStats | null>
 	}
 
 	return { partners: data.partners, affiliates: data.affiliates, followers: data.channelsTotalFollowers };
+};
+
+/** Hoechstens so viele Seiten je Lauf (je 100 Eintraege; am 27.11.2026 rund 17 Mod-Eintraege je Minute) */
+const MAX_LOG_PAGES = 5;
+const LOG_PAGE_DELAY_MS = 2000;
+
+/** Seit since entfernte Mods aller Channels aus dem Aenderungsprotokoll (https://roles.tv/api#/Logs/get_logs) */
+export const fetchRecentModRemovals = async (since: Date): Promise<Removal[]> => {
+	const removals: Removal[] = [];
+	let cursor: string | null = null;
+	for (let page = 0; page < MAX_LOG_PAGES; page++) {
+		if (page > 0) {
+			await sleep(LOG_PAGE_DELAY_MS);
+		}
+
+		const response: { statusCode: number; ok: boolean; body: { data?: TvLogEntry[]; cursor?: string | null; }; } = await core.Got.get("Global")<{ data?: TvLogEntry[]; cursor?: string | null; }>({
+			url: `${BASE}/logs`,
+			searchParams: { role: "moderators", per_page: PER_PAGE, ...((cursor) ? { after: cursor } : {}) },
+			headers: { "User-Agent": "alexmoderat-bot" },
+			timeout: { request: TIMEOUT_MS }
+		});
+		if (!response.ok || !Array.isArray(response.body?.data)) {
+			throw new Error(`roles.tv /logs fehlgeschlagen: HTTP ${response.statusCode}`);
+		}
+
+		const entries = response.body.data;
+		removals.push(...parseRemovals(entries).filter(i => i.removedAt >= toUtcStamp(since)));
+		cursor = response.body.cursor ?? null;
+		if (!cursor || reachedSince(entries, since)) {
+			break;
+		}
+	}
+
+	return removals;
 };
 
 export type RoleList = { channel: string; role: "mod" | "vip"; entries: TvEntry[]; };

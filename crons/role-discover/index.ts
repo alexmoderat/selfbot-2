@@ -1,9 +1,13 @@
 import { defineCron } from "../../classes/cron.ts";
 import { pickNewChannels, type Candidate, type LiveStream } from "../../utils/role-crawl.ts";
+import { fetchRecentModRemovals } from "../../utils/roles-tv.ts";
 import { parseSightings, pickFromFirehose, rankUnknown, roleKey, type QueueState, type Sighting } from "../../utils/role-firehose.ts";
 
 /**
- * Neue Channels fuer den Rollen-Crawler (alexmoderat, 26.11.2026: "brauchen eigentlich mehr channels"). Zuerst kurz die
+ * Neue Channels fuer den Rollen-Crawler (alexmoderat, 26.11.2026: "brauchen eigentlich mehr channels").
+ * Als Erstes kommen Channels dran, in denen roles.tv laut /api/logs einen Mod entfernt hat, den der Bestand noch fuehrt
+ * (alexmoderat, 28.11.2026: "Ja, einbauen") - verlorene Rollen zeigt die Firehose nicht. Das ist nur ein Hinweis:
+ * als entfernt markiert erst der Crawler, nachdem Twitch es bestaetigt hat. Danach kurz die
  * CatQuery-Firehose mitlesen (alexmoderat, 27.11.2026: "Ja, einbauen"): eingereiht werden nur Channels, in denen jemand mit
  * Mod-/VIP-Badge schreibt, den der Bestand dort nicht kennt. Die Rolle selbst traegt erst der Crawler ein. Was dann noch
  * fehlt (Firehose voll oder weg), kommt wie bisher aus den Live-Streams aller Sprachen.
@@ -22,6 +26,8 @@ const FIREHOSE_CONNECT_MS = 10_000;
 /** Ein gelesener Channel wird fuer ein unbekanntes Badge fruehestens nach einem Tag wieder vorgezogen */
 const RECHECK_HOURS = 24;
 const LOOKUP_CHUNK = 500;
+/** Cron laeuft alle 10 Minuten; mit Ueberlappung, damit nichts durchrutscht */
+const REMOVAL_LOOKBACK_MS = 20 * 60_000;
 
 type StreamPage = { data?: LiveStream[]; pagination?: { cursor?: string; }; };
 
@@ -168,6 +174,39 @@ const discoverFromStreams = async (wanted: number) => {
 	return added;
 };
 
+/**
+ * Gelesene Channels, in denen eine noch aktive Mod-Rolle seit der gemeldeten Entfernung nicht mehr bestaetigt wurde,
+ * gelten wieder als ungelesen (hoechstens room). Nach dem naechsten Lesen passt die Bedingung nicht mehr.
+ */
+export const discoverFromRemovals = async (room: number) => {
+	const removals = await fetchRecentModRemovals(new Date(Date.now() - REMOVAL_LOOKBACK_MS));
+	const stale = new Set<string>();
+	for (const chunk of chunks(removals)) {
+		const rows = await core.Query.raw(`
+			SELECT DISTINCT e.Channel_Login
+			FROM selfbot2_data.Role_Entry e
+			JOIN selfbot2_data.Role_Crawl_Channel c ON c.Login = e.Channel_Login
+			WHERE e.Removed_At IS NULL AND c.Missing = 0 AND c.Last_Crawled IS NOT NULL AND (${chunk.map(i => (
+				`(e.Channel_Login = ${quote(i.channel)} AND e.Role = 'mod' AND e.User_Login = ${quote(i.user)} AND e.Last_Seen < ${quote(i.removedAt)})`
+			)).join(" OR ")})
+		`) as { Channel_Login: string; }[];
+
+		for (const row of rows) {
+			stale.add(row.Channel_Login.toLowerCase());
+		}
+	}
+
+	const picked = [...stale].slice(0, room);
+	if (picked.length > 0) {
+		await core.Query.raw(`
+			UPDATE selfbot2_data.Role_Crawl_Channel SET Last_Crawled = NULL
+			WHERE Login IN (${picked.map(i => quote(i)).join(", ")})
+		`);
+	}
+
+	return { reported: removals.length, requeued: picked.length };
+};
+
 export const discoverChannels = async () => {
 	const [{ unread }] = await core.Query.raw(
 		"SELECT COUNT(*) AS unread FROM selfbot2_data.Role_Crawl_Channel WHERE Last_Crawled IS NULL"
@@ -175,29 +214,39 @@ export const discoverChannels = async () => {
 
 	const room = MAX_UNREAD - Number(unread);
 	if (room <= 0) {
-		return { added: 0, requeued: 0, streams: 0 };
+		return { removed: 0, added: 0, requeued: 0, streams: 0 };
 	}
 
-	const firehose = await discoverFromFirehose(room).catch((e: unknown) => {
-		console.warn("[role-discover] Firehose nicht nutzbar", e);
-		return { added: 0, requeued: 0 };
+	const removals = await discoverFromRemovals(room).catch((e: unknown) => {
+		console.warn(`[role-discover] roles.tv-Protokoll nicht nutzbar: ${(e instanceof Error) ? e.message : String(e)}`);
+		return { reported: 0, requeued: 0 };
 	});
-	const streams = await discoverFromStreams(room - firehose.added - firehose.requeued);
-	return { ...firehose, streams };
+
+	let left = room - removals.requeued;
+	const firehose = (left > 0)
+		? await discoverFromFirehose(left).catch((e: unknown) => {
+			console.warn("[role-discover] Firehose nicht nutzbar", e);
+			return { added: 0, requeued: 0 };
+		})
+		: { added: 0, requeued: 0 };
+
+	left -= firehose.added + firehose.requeued;
+	const streams = await discoverFromStreams(left);
+	return { removed: removals.requeued, ...firehose, streams };
 };
 
 export default defineCron({
 	name: "role-discover",
 	expression: "0 */10 * * * *",
-	description: "Fills the role crawler queue from the CatQuery firehose, then from live streams.",
+	description: "Fills the role crawler queue from roles.tv removals, the CatQuery firehose and live streams.",
 	code: async function roleDiscover () {
 		if (!process.env.TWITCH_CRAWL_TOKEN) {
 			return;
 		}
 
-		const { added, requeued, streams } = await discoverChannels();
-		if (added + requeued + streams > 0) {
-			console.log(`[role-discover] Warteschlange: ${added} neue und ${requeued} vorgezogene Channels aus der Firehose, ${streams} aus Live-Streams`);
+		const { removed, added, requeued, streams } = await discoverChannels();
+		if (removed + added + requeued + streams > 0) {
+			console.log(`[role-discover] Warteschlange: ${removed} wegen gemeldeter Unmods, ${added} neue und ${requeued} vorgezogene Channels aus der Firehose, ${streams} aus Live-Streams`);
 		}
 	}
 });
