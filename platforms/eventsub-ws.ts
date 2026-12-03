@@ -1,12 +1,11 @@
 import WebSocket from "ws";
 
 import { getUserToken } from "./twitch-utils.ts";
-import type { FollowEvent } from "./twitch-utils.ts";
 
 /**
- * EventSub ueber WebSocket - nur fuer channel.follow (v2). Chat, Subs und Raids kommen per IRC, Stream-Status und
- * Mod-Aktionen per PubSub. channel.follow braucht den Scope moderator:read:followers und der Bot muss im Channel
- * Moderator sein (sonst 403 beim Abo). WebSocket-Abos verlangen ein User-Token.
+ * EventSub ueber WebSocket: channel.follow (platforms/twitch.ts) und die Mod-Themen (singletons/eventsub-mod.ts).
+ * Chat, Subs und Raids kommen per IRC, Stream-Status per PubSub. Die Abos brauchen ein User-Token und in der Regel
+ * Moderator-Rechte des Bots im Channel (sonst 403 beim Abo). Je Verbindung laesst Twitch 300 Abos zu.
  * Ablauf: session_welcome -> Abos mit der Session-ID anlegen; session_reconnect -> zur neuen URL wechseln (Abos bleiben);
  * bleibt eine Keepalive-Nachricht aus, wird neu verbunden.
  */
@@ -18,10 +17,13 @@ const RECONNECT_MAX = 60_000;
 const FORBIDDEN_RETRY = 6 * 60 * 60_000;
 const SUBSCRIBE_DELAY = 100;
 
-export type FollowHandler = (event: FollowEvent) => void;
+export type Subscription = { type: string; version: string; condition: Record<string, string>; };
+export type NotificationHandler = (type: string, event: unknown, sentAt: number) => void;
+
+export const subscriptionKey = (type: string, broadcasterId: string) => `${type}|${broadcasterId}`;
 
 type Frame = {
-	metadata: { message_type: string; };
+	metadata: { message_type: string; message_timestamp?: string; };
 	payload: {
 		session?: { id: string; keepalive_timeout_seconds?: number | null; reconnect_url?: string | null; };
 		subscription?: { type: string; status?: string; condition?: Record<string, string>; };
@@ -40,10 +42,9 @@ export const parseFrame = (raw: string): Frame | null => {
 };
 
 export class EventSubSocket {
-	readonly #selfId: string;
-	readonly #onFollow: FollowHandler;
-	readonly #wanted = new Set<string>(); // Broadcaster-IDs
-	readonly #active = new Set<string>(); // Broadcaster-IDs mit bestaetigtem Abo auf der aktuellen Session
+	readonly #onNotification: NotificationHandler;
+	readonly #wanted = new Map<string, Subscription>(); // Schluessel type|broadcasterId
+	readonly #active = new Set<string>(); // auf der aktuellen Session bestaetigt
 	readonly #forbidden = new Map<string, number>();
 	#socket: WebSocket | null = null;
 	#sessionId: string | null = null;
@@ -52,15 +53,23 @@ export class EventSubSocket {
 	#backoff = RECONNECT_MIN;
 	#stopped = false;
 	#syncing = false;
+	#dirty = false;
 
-	constructor (selfId: string, onFollow: FollowHandler) {
-		this.#selfId = selfId;
-		this.#onFollow = onFollow;
+	constructor (onNotification: NotificationHandler) {
+		this.#onNotification = onNotification;
 	}
 
-	/** Channel fuer Follows vormerken; verbindet beim ersten Aufruf */
-	watch (broadcasterId: string) {
-		this.#wanted.add(broadcasterId);
+	get size () {
+		return this.#wanted.size;
+	}
+
+	has (key: string) {
+		return this.#wanted.has(key);
+	}
+
+	/** Abo vormerken; verbindet beim ersten Aufruf */
+	add (subscription: Subscription) {
+		this.#wanted.set(subscriptionKey(subscription.type, subscription.condition.broadcaster_user_id), subscription);
 		if (!this.#socket) {
 			this.#connect(`${URL_EVENTSUB}?keepalive_timeout_seconds=${KEEPALIVE_SECONDS}`);
 		}
@@ -69,10 +78,9 @@ export class EventSubSocket {
 		}
 	}
 
-	unwatch (broadcasterId: string) {
-		this.#wanted.delete(broadcasterId);
-		this.#active.delete(broadcasterId);
-		// Abos der WebSocket-Session verschwinden mit ihr; fuer ein einzelnes reicht das Ignorieren in handleNotification
+	/** Abos der WebSocket-Session verschwinden mit ihr; fuer ein einzelnes reicht das Ignorieren der Notification */
+	remove (key: string) {
+		this.#wanted.delete(key);
 	}
 
 	status () {
@@ -162,73 +170,85 @@ export class EventSubSocket {
 				}
 				return;
 			}
-			case "notification":
-				if (frame.payload.subscription?.type === "channel.follow") {
-					const event = frame.payload.event as FollowEvent;
-					if (this.#wanted.has(event.broadcaster_user_id)) {
-						this.#onFollow(event);
-					}
+			case "notification": {
+				const type = frame.payload.subscription?.type ?? "";
+				const event = frame.payload.event as { broadcaster_user_id?: string; } | undefined;
+				if (event && this.#wanted.has(subscriptionKey(type, event.broadcaster_user_id ?? ""))) {
+					this.#onNotification(type, event, Date.parse(frame.metadata.message_timestamp ?? "") || Date.now());
 				}
 				return;
-			case "revocation":
+			}
+			case "revocation": {
 				console.warn("[eventsub-ws] Abo widerrufen", frame.payload.subscription);
-				this.#active.delete(frame.payload.subscription?.condition?.broadcaster_user_id ?? "");
+				const revoked = frame.payload.subscription;
+				this.#active.delete(subscriptionKey(revoked?.type ?? "", revoked?.condition?.broadcaster_user_id ?? ""));
 				return;
+			}
 		}
 	}
 
-	/** Fehlende Follow-Abos fuer die aktuelle Session anlegen (gedrosselt, 403 wird sechs Stunden nicht wiederholt) */
+	/** Fehlende Abos fuer die aktuelle Session anlegen (gedrosselt, 403 wird sechs Stunden nicht wiederholt) */
 	async #sync () {
-		if (this.#syncing || !this.#sessionId) {
+		if (this.#syncing) {
+			this.#dirty = true; // waehrend des Laufs dazugekommen: danach noch einmal
+			return;
+		}
+		else if (!this.#sessionId) {
 			return;
 		}
 
 		this.#syncing = true;
+		let added = 0;
 		try {
-			for (const broadcasterId of [...this.#wanted]) {
-				if (this.#active.has(broadcasterId) || (this.#forbidden.get(broadcasterId) ?? 0) > Date.now()) {
-					continue;
-				}
+			do {
+				this.#dirty = false;
+				for (const [key, subscription] of [...this.#wanted]) {
+					if (this.#active.has(key) || (this.#forbidden.get(key) ?? 0) > Date.now()) {
+						continue;
+					}
 
-				const result = await this.#subscribe(broadcasterId);
-				if (result === "ok") {
-					this.#active.add(broadcasterId);
+					const result = await this.#subscribe(subscription);
+					if (result === "ok") {
+						this.#active.add(key);
+						added++;
+					}
+					else if (result === "forbidden") {
+						this.#forbidden.set(key, Date.now() + FORBIDDEN_RETRY);
+					}
+					await new Promise(resolve => setTimeout(resolve, SUBSCRIBE_DELAY));
 				}
-				else if (result === "forbidden") {
-					this.#forbidden.set(broadcasterId, Date.now() + FORBIDDEN_RETRY);
-				}
-				await new Promise(resolve => setTimeout(resolve, SUBSCRIBE_DELAY));
-			}
+			} while (this.#dirty);
 		}
 		finally {
 			this.#syncing = false;
+			if (added > 0) {
+				console.log(`[eventsub-ws] ${added} Abo(s) angelegt, ${this.#active.size}/${this.#wanted.size} aktiv`);
+			}
 		}
 	}
 
-	async #subscribe (broadcasterId: string): Promise<"ok" | "forbidden" | "failed"> {
+	async #subscribe (subscription: Subscription): Promise<"ok" | "forbidden" | "failed"> {
 		const post = async () => await core.Got.get("Helix")<{ message?: string; }>({
 			method: "POST",
 			url: "eventsub/subscriptions",
-			json: {
-				type: "channel.follow",
-				version: "2",
-				condition: { broadcaster_user_id: broadcasterId, moderator_user_id: this.#selfId },
-				transport: { method: "websocket", session_id: this.#sessionId }
-			}
+			json: { ...subscription, transport: { method: "websocket", session_id: this.#sessionId } }
 		});
 
 		// getUserToken sorgt fuer ein gueltiges Token, der Helix-Got liest es selbst
 		await getUserToken();
 		const response = await post();
-		if (response.ok) {
+		// 409: Abo besteht auf dieser Session schon (nach remove und erneutem add)
+		if (response.ok || response.statusCode === 409) {
 			return "ok";
 		}
-		else if (response.statusCode === 403) {
-			console.warn(`[eventsub-ws] channel.follow fuer ${broadcasterId} abgelehnt (403, kein Moderator oder Scope fehlt)`);
+
+		const broadcasterId = subscription.condition.broadcaster_user_id;
+		if (response.statusCode === 403) {
+			console.warn(`[eventsub-ws] ${subscription.type} fuer ${broadcasterId} abgelehnt (403, kein Moderator oder Scope fehlt)`);
 			return "forbidden";
 		}
 
-		console.warn("[eventsub-ws] Abo fehlgeschlagen", { broadcasterId, statusCode: response.statusCode, body: response.body });
+		console.warn("[eventsub-ws] Abo fehlgeschlagen", { type: subscription.type, broadcasterId, statusCode: response.statusCode, body: response.body });
 		return "failed";
 	}
 }

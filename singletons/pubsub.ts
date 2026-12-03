@@ -2,6 +2,8 @@ import crypto from "node:crypto";
 import WebSocket from "ws";
 
 import { getUserToken, invalidateUserToken } from "../platforms/twitch-utils.ts";
+import { ModEvents } from "./eventsub-mod.ts";
+import { REPLACED_TOPIC_PREFIXES } from "../utils/eventsub-mod.ts";
 import type { Channel } from "../classes/channel.ts";
 import type { Platform } from "../platforms/template.ts";
 
@@ -256,6 +258,8 @@ class PubSub {
 	readonly #topicConnection = new Map<string, Connection>();
 	#reauthenticating = false;
 	readonly #failed = new Set<string>();
+	// Ohne Web-Token kommen die Mod-Themen ueber EventSub, in demselben Format
+	readonly #modEvents = new ModEvents((topic, payload) => this.dispatch(topic, payload));
 
 	init (platform: Platform) {
 		this.#platform = platform;
@@ -289,8 +293,15 @@ class PubSub {
 			return;
 		}
 
+		const viaEventSub = !process.env.TWITCH_WEB_TOKEN;
 		for (const topic of channelTopics(this.#selfId, channel.Specific_ID)) {
-			this.subscribeTopic(topic);
+			if (!viaEventSub || !REPLACED_TOPIC_PREFIXES.has(parseTopic(topic).prefix)) {
+				this.subscribeTopic(topic);
+			}
+		}
+
+		if (viaEventSub && (channel.Mode === "Moderator" || channel.Specific_ID === this.#selfId)) {
+			this.#modEvents.watch(this.#selfId, channel.Specific_ID);
 		}
 	}
 
@@ -303,6 +314,7 @@ class PubSub {
 			this.#topicConnection.get(topic)?.remove(topic);
 			this.#topicConnection.delete(topic);
 		}
+		this.#modEvents.unwatch(channel.Specific_ID);
 	}
 
 	/** Nicht channelgebunden: Chatroom-Zustand des eigenen Kontos (z. B. wenn der Account irgendwo gebannt wird) */
@@ -385,7 +397,8 @@ class PubSub {
 			connections: this.#connections.length,
 			open: this.#connections.filter(i => i.open).length,
 			topics: this.#topicConnection.size,
-			rejected: [...this.#failed]
+			rejected: [...this.#failed],
+			eventsub: this.#modEvents.status()
 		};
 	}
 }

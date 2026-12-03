@@ -6,7 +6,8 @@ import { Channel } from "../classes/channel.ts";
 import { User } from "../classes/user.ts";
 import { ircReader } from "../singletons/irc-reader.ts";
 import { pubsub } from "../singletons/pubsub.ts";
-import { EventSubSocket } from "./eventsub-ws.ts";
+import { EventSubSocket, subscriptionKey } from "./eventsub-ws.ts";
+import type { FollowEvent } from "./twitch-utils.ts";
 import {
 	fetchModeratedChannels,
 	isChatMessageEvent,
@@ -41,7 +42,8 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 
 	constructor (config: TwitchPlatformConfig) {
 		super(config);
-		this.#follows = new EventSubSocket(this.selfId, (event) => {
+		this.#follows = new EventSubSocket((_type, raw) => {
+			const event = raw as FollowEvent;
 			const channel = Channel.getBySpecificId(event.broadcaster_user_id, this);
 			if (channel) {
 				sb.ChatModule.dispatch("follow", {
@@ -173,7 +175,7 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 			return false;
 		}
 
-		this.#follows.watch(channel.Specific_ID);
+		this.#follows.add({ type: "channel.follow", version: "2", condition: { broadcaster_user_id: channel.Specific_ID, moderator_user_id: this.selfId } });
 		return true;
 	}
 
@@ -189,7 +191,7 @@ export class TwitchPlatform extends Platform<TwitchPlatformConfig> {
 		pubsub.unsubscribeChannel(channel);
 		ircReader.part(channel.Name);
 		if (channel.Specific_ID) {
-			this.#follows.unwatch(channel.Specific_ID);
+			this.#follows.remove(subscriptionKey("channel.follow", channel.Specific_ID));
 		}
 	}
 

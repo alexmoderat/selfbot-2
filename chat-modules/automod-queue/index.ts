@@ -25,7 +25,7 @@ type AutomodPayload = {
 		message?: {
 			id?: string;
 			content?: { text?: string; };
-			sender?: { user_id?: string; login?: string; badges?: { id: string; }[]; };
+			sender?: { user_id?: string; login?: string; badges?: { id: string; }[] | null; };
 		};
 	};
 };
@@ -114,7 +114,8 @@ export default defineChatModule({
 			}
 
 			// 3. Verdaechtige @mention-Token
-			const isVipOrSub = (message.sender?.badges ?? []).some(i => ["vip", "subscriber", "founder"].includes(i.id));
+			// null = Badges unbekannt (EventSub): dann nicht bannen, es koennte ein VIP oder Sub sein
+			const isVipOrSub = message.sender?.badges === null || (message.sender?.badges ?? []).some(i => ["vip", "subscriber", "founder"].includes(i.id));
 			if (!isVipOrSub && findMentionTokens(text).length >= 2) {
 				const label = "Suspicious tracking token in message";
 				await punish(formatAutoBanReason(label, platform.selfName), label, "AUTOMOD_TOKEN");
